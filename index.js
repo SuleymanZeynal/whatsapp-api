@@ -58,7 +58,17 @@ app.get('/avatar/:number', async (req, res) => {
       return res.status(404).json({ error: 'Bu nomre WhatsApp-da qeydiyyatdan kecmeyib.' });
     }
 
-    const avatarUrl = await client.getProfilePicUrl(chatId);
+    let avatarUrl;
+    try {
+      avatarUrl = await client.getProfilePicUrl(chatId);
+    } catch (picErr) {
+      // whatsapp-web.js'in mexfilik xetasini (ServerStatusCodeError) tanimasi
+      // WhatsApp Web-in daxili kodu deyisdikce qirila bilir; bu vezyette
+      // ele adeten istifadecinin avatarini gizletmesi anlamina gelir.
+      console.error('getProfilePicUrl xetasi (avatar mexfi ola biler):', picErr);
+      return res.status(404).json({ error: 'Bu istifadecinin avatari yoxdur ve ya mexfilik ayarlari ile gizledilib.' });
+    }
+
     if (!avatarUrl) {
       return res.status(404).json({ error: 'Bu istifadecinin avatari yoxdur ve ya mexfilik ayarlari ile gizledilib.' });
     }
