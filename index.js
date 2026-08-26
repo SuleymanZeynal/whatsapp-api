@@ -64,10 +64,18 @@ app.get('/avatar/:number', async (req, res) => {
     // esl sebebi gore bilek.
     const result = await client.pupPage.evaluate(async (contactId) => {
       try {
-        const chat = await window.WWebJS.getChat(contactId);
+        // window.WWebJS.getChat() cagirir findOrCreateLatestChat-i, o da
+        // bu nomre ile hec bir "chat" movcud olmayanda (mesajlasma tarixce
+        // yoxdursa) IndexedDB-de "No key or key range specified" xetasi
+        // ile cokur. Contact kolleksiyasindan birbasa cekmek bu problemi
+        // baypas edir, cunki chat yaradilmasina ehtiyac qalmir.
+        const contactWid = window.require('WAWebWidFactory').createWid(contactId);
+        const contact = await window
+          .require('WAWebCollections')
+          .Contact.find(contactWid);
         const profilePic = await window
           .require('WAWebContactProfilePicThumbBridge')
-          .requestProfilePicFromServer(chat);
+          .requestProfilePicFromServer(contact);
         return { ok: true, url: profilePic ? profilePic.eurl : null };
       } catch (err) {
         return {
