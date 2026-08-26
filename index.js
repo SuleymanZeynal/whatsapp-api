@@ -73,10 +73,24 @@ app.get('/avatar/:number', async (req, res) => {
         const contact = await window
           .require('WAWebCollections')
           .Contact.find(contactWid);
+        const contactModel = window.WWebJS.getContactModel(contact);
+
         const profilePic = await window
           .require('WAWebContactProfilePicThumbBridge')
           .requestProfilePicFromServer(contact);
-        return { ok: true, url: profilePic ? profilePic.eurl : null };
+
+        const aboutRes = await window
+          .require('WAWebContactStatusBridge')
+          .getStatus({ token: '', wid: contactWid });
+
+        return {
+          ok: true,
+          url: profilePic ? profilePic.eurl : null,
+          pushname: contactModel.pushname || null,
+          savedName: contactModel.name || null,
+          shortName: contactModel.shortName || null,
+          about: typeof aboutRes.status === 'string' ? aboutRes.status : null,
+        };
       } catch (err) {
         return {
           ok: false,
@@ -92,11 +106,14 @@ app.get('/avatar/:number', async (req, res) => {
       return res.status(502).json({ error: 'Avatar sehife kontekstinde alina bilmedi.', debug: result });
     }
 
-    if (!result.url) {
-      return res.status(404).json({ error: 'Bu istifadecinin avatari yoxdur ve ya mexfilik ayarlari ile gizledilib.' });
-    }
-
-    res.json({ number, avatarUrl: result.url });
+    res.json({
+      number,
+      avatarUrl: result.url,
+      pushname: result.pushname,
+      savedName: result.savedName,
+      shortName: result.shortName,
+      about: result.about,
+    });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Avatar elde edilerken xeta bas verdi.' });
