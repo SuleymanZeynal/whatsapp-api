@@ -1,0 +1,14 @@
+{
+  "name": "whatsapp-api",
+  "version": "1.0.0",
+  "description": "Verilen nomreye uygun WhatsApp avatarini qaytaran test API-si",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "qrcode-terminal": "^0.12.0",
+    "whatsapp-web.js": "^1.26.0"
+  }
+}
