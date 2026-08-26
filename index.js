@@ -58,22 +58,37 @@ app.get('/avatar/:number', async (req, res) => {
       return res.status(404).json({ error: 'Bu nomre WhatsApp-da qeydiyyatdan kecmeyib.' });
     }
 
-    let avatarUrl;
-    try {
-      avatarUrl = await client.getProfilePicUrl(chatId);
-    } catch (picErr) {
-      // whatsapp-web.js'in mexfilik xetasini (ServerStatusCodeError) tanimasi
-      // WhatsApp Web-in daxili kodu deyisdikce qirila bilir; bu vezyette
-      // ele adeten istifadecinin avatarini gizletmesi anlamina gelir.
-      console.error('getProfilePicUrl xetasi (avatar mexfi ola biler):', picErr);
+    // client.getProfilePicUrl() istifade etmirik, cunki puppeteer sehife-daxili
+    // xetani Node-a kocurende cox melumat itirir (yalniz qisa mesaj qalir).
+    // Xetani birbasa sehife kontekstinde tutub tam formada geri qaytaririq ki,
+    // esl sebebi gore bilek.
+    const result = await client.pupPage.evaluate(async (contactId) => {
+      try {
+        const chat = await window.WWebJS.getChat(contactId);
+        const profilePic = await window
+          .require('WAWebContactProfilePicThumbBridge')
+          .requestProfilePicFromServer(chat);
+        return { ok: true, url: profilePic ? profilePic.eurl : null };
+      } catch (err) {
+        return {
+          ok: false,
+          name: err && err.name,
+          message: err && err.message,
+          stack: err && err.stack,
+        };
+      }
+    }, chatId);
+
+    if (!result.ok) {
+      console.error('Avatar evaluate xetasi:', result);
+      return res.status(502).json({ error: 'Avatar sehife kontekstinde alina bilmedi.', debug: result });
+    }
+
+    if (!result.url) {
       return res.status(404).json({ error: 'Bu istifadecinin avatari yoxdur ve ya mexfilik ayarlari ile gizledilib.' });
     }
 
-    if (!avatarUrl) {
-      return res.status(404).json({ error: 'Bu istifadecinin avatari yoxdur ve ya mexfilik ayarlari ile gizledilib.' });
-    }
-
-    res.json({ number, avatarUrl });
+    res.json({ number, avatarUrl: result.url });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Avatar elde edilerken xeta bas verdi.' });
