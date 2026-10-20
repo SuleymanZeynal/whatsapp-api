@@ -41,6 +41,7 @@ from shared.db import (
     run_bot,
 )
 from shared.ffmpeg import ffmpeg_location
+from shared.ytdlp import DENO_INSTALL_HINT, apply_js_runtimes, js_runtimes
 from shared.utils import MAX_FILE_SIZE, extract_url, human_size, run_blocking
 
 logging.basicConfig(
@@ -75,7 +76,7 @@ def list_playlist_entries(url: str):
     tək videodursa tək elementli siyahı qaytarır.
     Hər element: (video_url, başlıq)
     """
-    opts = {"quiet": True, "no_warnings": True, "extract_flat": True}
+    opts = apply_js_runtimes({"quiet": True, "no_warnings": True, "extract_flat": True})
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(url, download=False)
 
@@ -102,13 +103,13 @@ def download_audio(video_url: str, out_dir: str):
     """
     out_tmpl = os.path.join(out_dir, f"{uuid.uuid4().hex}.%(ext)s")
     ffmpeg = ffmpeg_location()
-    opts = {
+    opts = apply_js_runtimes({
         "outtmpl": out_tmpl,
         "noplaylist": True,
         "quiet": True,
         "no_warnings": True,
         "no_color": True,
-    }
+    })
     if ffmpeg:
         opts["format"] = "bestaudio/best"
         opts["ffmpeg_location"] = ffmpeg
@@ -123,6 +124,17 @@ def download_audio(video_url: str, out_dir: str):
         # Çevirmə mümkün deyil — Telegram-ın birbaşa oxuduğu m4a-nı seç
         opts["format"] = "bestaudio[ext=m4a]/bestaudio"
 
+    try:
+        return _run_audio(video_url, opts, ffmpeg)
+    except yt_dlp.utils.DownloadError as exc:
+        if not ffmpeg or "requested format is not available" not in str(exc).lower():
+            raise
+        # Ayrıca səs formatı tapılmadı — yt-dlp-nin standart seçimini yükləyib səsini çıxarırıq
+        logger.warning("Səs formatı tapılmadı, standart seçimlə yenidən: %s", exc)
+        return _run_audio(video_url, {k: v for k, v in opts.items() if k != "format"}, ffmpeg)
+
+
+def _run_audio(video_url: str, opts: dict, ffmpeg):
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(video_url, download=True)
         path = ydl.prepare_filename(info)
@@ -223,6 +235,15 @@ def main() -> None:
         raise RuntimeError(
             "Music bot token-i tapılmadı! Web paneldən (Tənzimləmələr) əlavə et "
             "və ya export MUSIC_BOT_TOKEN=\"...\""
+        )
+
+    if not js_runtimes():
+        log_error(
+            "music_bot",
+            "YouTube üçün JavaScript mühiti (Deno) tapılmadı — bəzi mahnılar yüklənməyə bilər "
+            f"(\"Requested format is not available\"). {DENO_INSTALL_HINT}",
+            level="warning",
+            context="Bot işə salınır",
         )
 
     if not ffmpeg_location():

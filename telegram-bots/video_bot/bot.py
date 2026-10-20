@@ -34,6 +34,7 @@ from shared.db import (
     run_bot,
 )
 from shared.ffmpeg import ffmpeg_location
+from shared.ytdlp import DENO_INSTALL_HINT, apply_js_runtimes, js_runtimes
 from shared.utils import (
     MAX_FILE_SIZE,
     clean_error,
@@ -66,6 +67,17 @@ TIKTOK_ATTEMPTS = [
     {"impersonate": "safari-18.4"},
     {"impersonate": "firefox-135"},
 ]
+# YouTube və digər saytlar çox vaxt video və səsi AYRI verir — FFmpeg ilə birləşdiririk.
+# Telegram üçün: ≤720p, H.264 + AAC (hər cihazda oynayır), 50 MB-dan kiçik.
+# Ölçü bəzən dəqiq (filesize), bəzən təxmini (filesize_approx) olur — ikisi də yoxlanılır;
+# "<?" — ölçü bilinmirsə filtr keçir. Sığan ən yaxşı keyfiyyət seçilir (720p sığmasa 480p...).
+_FIT_VIDEO = "[filesize<?38M][filesize_approx<?38M]"
+_FIT_AUDIO = "[filesize<?10M][filesize_approx<?10M]"
+_FIT_SINGLE = "[filesize<?48M][filesize_approx<?48M]"
+_MERGED_FORMAT = f"bv*{_FIT_VIDEO}+ba{_FIT_AUDIO}/bv*{_FIT_VIDEO}+ba/b{_FIT_SINGLE}/bv*+ba/b"
+_SINGLE_FORMAT = f"b{_FIT_SINGLE}/b"  # FFmpeg yoxdursa — yalnız hazır (səsli) fayl
+_FORMAT_SORT = ["res:720", "vcodec:h264", "acodec:aac", "ext:mp4:m4a"]
+
 _RETRYABLE = ("unexpected response", "unable to extract", "blocked", "http error 403", "captcha", "challenge")
 
 
@@ -95,16 +107,17 @@ def download_video(url: str, out_dir: str) -> str:
     out_tmpl = os.path.join(out_dir, f"{uuid.uuid4().hex}.%(ext)s")
     platform = detect_platform(url)
 
-    ydl_opts = {
-        "format": "best[filesize<50M]/best[ext=mp4]/best",
+    ffmpeg = ffmpeg_location()
+    ydl_opts = apply_js_runtimes({
+        "format": _MERGED_FORMAT if ffmpeg else _SINGLE_FORMAT,
+        "format_sort": _FORMAT_SORT,
         "outtmpl": out_tmpl,
         "noplaylist": True,
         "quiet": True,
         "no_warnings": True,
         "no_color": True,
         "merge_output_format": "mp4",
-    }
-    ffmpeg = ffmpeg_location()
+    })
     if ffmpeg:
         ydl_opts["ffmpeg_location"] = ffmpeg
 
@@ -116,7 +129,7 @@ def download_video(url: str, out_dir: str) -> str:
             "best[ext=mp4]/best"
         )
     elif platform == "instagram":
-        ydl_opts["format"] = "best[ext=mp4]/best"
+        ydl_opts["format"] = "b[ext=mp4]/b" + ("/bv*+ba" if ffmpeg else "")
 
     if COOKIES_FILE and os.path.exists(COOKIES_FILE):
         ydl_opts["cookiefile"] = COOKIES_FILE
@@ -147,6 +160,18 @@ def download_video(url: str, out_dir: str) -> str:
 
 
 def _download(url: str, ydl_opts: dict) -> str:
+    try:
+        return _run_ytdlp(url, ydl_opts)
+    except yt_dlp.utils.DownloadError as exc:
+        if "requested format is not available" not in str(exc).lower():
+            raise
+        # Seçdiyimiz formatlar yoxdur — yt-dlp özü ən uyğununu seçsin
+        logger.warning("Format tapılmadı, yt-dlp-nin standart seçimi ilə yenidən: %s", clean_error(exc))
+        fallback = {k: v for k, v in ydl_opts.items() if k not in ("format", "format_sort")}
+        return _run_ytdlp(url, fallback)
+
+
+def _run_ytdlp(url: str, ydl_opts: dict) -> str:
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
         info = ydl.extract_info(url, download=True)
         filename = ydl.prepare_filename(info)
@@ -209,6 +234,15 @@ def main() -> None:
         raise RuntimeError(
             "Video bot token-i tapılmadı! Web paneldən (Tənzimləmələr) əlavə et "
             "və ya export VIDEO_BOT_TOKEN=\"...\""
+        )
+
+    if not js_runtimes():
+        log_error(
+            "video_bot",
+            "YouTube üçün JavaScript mühiti (Deno) tapılmadı — bəzi YouTube videoları yüklənməyə bilər "
+            f"(\"Requested format is not available\"). {DENO_INSTALL_HINT}",
+            level="warning",
+            context="Bot işə salınır",
         )
 
     # Göndərilən mesajlar da qeyd olunur (paneldə Söhbətlər)

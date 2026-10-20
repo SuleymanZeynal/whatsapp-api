@@ -119,10 +119,22 @@ function paintFfmpeg(path) {
     : `${icon("alert")}<span>FFmpeg tapılmadı — aşağıdakı addımlarla quraşdır.</span>`;
 }
 
+function paintJs(runtimes) {
+  const names = { deno: "Deno", node: "Node.js", bun: "Bun", quickjs: "QuickJS" };
+  const found = Object.entries(runtimes);
+  const st = $("#js-status");
+  st.className = "status " + (found.length ? "running" : "missing");
+  st.textContent = found.length ? "Tapıldı" : "Tapılmadı";
+  $("#js-path").innerHTML = found.length
+    ? `${icon("check")}<span>İstifadə olunur:</span>${found.map(([k, p]) => `<code title="${esc(p)}">${esc(names[k] || k)}</code>`).join(" ")}`
+    : `${icon("alert")}<span>Heç bir JavaScript mühiti tapılmadı — aşağıdakı addımlarla Deno quraşdır.</span>`;
+}
+
 async function loadSystem() {
   try {
     const d = await api("/api/system");
     paintFfmpeg(d.ffmpeg);
+    paintJs(d.js_runtimes || {});
     const input = $("#ff-input");
     if (document.activeElement !== input) input.value = d.ffmpeg_custom;
   } catch (err) { /* sakitcə ötür */ }

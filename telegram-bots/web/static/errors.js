@@ -82,6 +82,13 @@ const HINTS = [
       Bəzi internet bağlantılarında (VPN, server IP) TikTok daha sərtdir — başqa şəbəkədə yoxla.`,
   },
   {
+    re: /requested format is not available|javascript mühiti|n challenge|js runtime/i,
+    html: `YouTube-un JavaScript qorumasını açmaq üçün kompüterdə JavaScript mühiti lazımdır. PowerShell-də
+      <code>winget install DenoLand.Deno</code> yaz, terminalı bağlayıb aç və botları yenidən başlat.
+      Sonra <code>pip install -U -r requirements.txt</code> ilə yt-dlp-ni yenilə.
+      Vəziyyəti <a href="/settings#ffmpeg">Tənzimləmələrdə</a> görə bilərsən.`,
+  },
+  {
     re: /unsupported url|no video formats|unable to extract/i,
     html: `Bu link dəstəklənmir və ya sayt dəyişib. <code>pip install -U yt-dlp</code> ilə yenilə.`,
   },

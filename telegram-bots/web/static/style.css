@@ -1258,3 +1258,14 @@ a.name-link:hover { text-decoration: underline; }
   .bubble, .msg.has-media .bubble { max-width: 88%; }
   .msg.has-media .bubble { width: 88%; }
 }
+
+.tool-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+.tool-row p { margin: 3px 0 10px; }

@@ -55,6 +55,7 @@ from shared.db import (
 )
 from shared import instagram
 from shared.ffmpeg import ffmpeg_location, resolve
+from shared.ytdlp import js_runtimes
 
 PORT = int(os.environ.get("PANEL_PORT", "8080"))
 
@@ -684,6 +685,7 @@ def api_system():
     return jsonify({
         "ffmpeg": ffmpeg_location(),
         "ffmpeg_custom": get_config("ffmpeg_location") or "",
+        "js_runtimes": {name: info["path"] for name, info in js_runtimes().items()},
     })
 
 
