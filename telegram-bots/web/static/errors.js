@@ -19,9 +19,9 @@ const HINTS = [
   },
   {
     re: /login required|instagram sessiyası|loginrequired|checkpoint|challenge_required/i,
-    html: `Instagram sessiyası yoxdur və ya vaxtı bitib. Brauzerdə Instagram-a daxil ol, yeni
-      <code>sessionid</code> kopyala və <a href="/settings#instagram">Tənzimləmələr → Instagram</a>
-      bölməsinə yapışdır.`,
+    html: `Instagram hesabı qoşulmayıb və ya sessiyanın vaxtı bitib.
+      <a href="/settings#instagram">Tənzimləmələr → Instagram hesabı</a> bölməsində istifadəçi adı
+      və şifrə ilə yenidən daxil ol.`,
   },
   {
     re: /gizli hesab/i,

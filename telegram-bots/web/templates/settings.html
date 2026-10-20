@@ -59,38 +59,93 @@
     <span class="status" id="ig-status">…</span>
   </div>
 
-  <div class="sys-row muted small" id="ig-info"></div>
-
-  <form id="ig-form" autocomplete="off">
-    <label class="field">
-      <span>sessionid</span>
-      <div class="token-row">
-        <div class="input-wrap mono">
-          <svg class="i"><use href="#i-key"/></svg>
-          <input type="password" name="sessionid" id="ig-input" placeholder="1234567890%3AAbCdEf…" spellcheck="false" autocomplete="off">
-          <button type="button" class="reveal" data-reveal aria-label="Göstər"><svg class="i"><use href="#i-eye"/></svg></button>
-        </div>
-        <button class="btn secondary" type="submit" id="ig-save">Qoş</button>
+  <!-- Qoşulub -->
+  <div id="ig-connected" hidden>
+    <div class="ig-account">
+      <span class="uava" style="--hue:300" id="ig-avatar">?</span>
+      <div class="grow">
+        <div class="name" id="ig-name"></div>
+        <div class="meta" id="ig-method"></div>
       </div>
-      <small class="hint">Şifrə lazım deyil. sessionid şifrə qədər məxfidir — heç kimlə paylaşma.</small>
-    </label>
-  </form>
-
-  <div class="ig-actions" id="ig-actions" hidden>
-    <button class="btn ghost danger sm" type="button" id="ig-disconnect">
-      <svg class="i"><use href="#i-logout"/></svg>Hesabı ayır
-    </button>
+      <button class="btn ghost sm" type="button" id="ig-switch">Başqa hesab</button>
+      <button class="btn ghost danger sm" type="button" id="ig-disconnect">
+        <svg class="i"><use href="#i-logout"/></svg><span>Ayır</span>
+      </button>
+    </div>
+    <p class="muted small ig-note">🕶 Story-lərə baxanda bu hesabın adı "baxanlar" siyahısına düşmür.</p>
   </div>
 
-  <details class="howto">
-    <summary>sessionid necə tapılır?</summary>
-    <ol>
-      <li>Kompüterdə brauzerdə <b>instagram.com</b>-a daxil ol. <b>Əsas hesabını yox, ayrıca (ikinci) hesab</b> istifadə et.</li>
-      <li><code>F12</code> bas → <b>Application</b> (Firefox-da <b>Storage</b>) → <b>Cookies</b> → <code>https://www.instagram.com</code></li>
-      <li><code>sessionid</code> sətrinin <b>Value</b> dəyərini kopyala və yuxarıya yapışdır.</li>
-      <li>Instagram-dan <b>çıxış etmə</b> (Log out), yoxsa sessiya etibarsız olur. Sadəcə brauzeri bağla.</li>
-    </ol>
-  </details>
+  <!-- Qoşulmayıb: giriş forması -->
+  <div id="ig-connect" hidden>
+    <div class="alert warn-soft">
+      <svg class="i"><use href="#i-alert"/></svg>
+      <span><b>Əsas hesabını yox, ayrıca (ikinci) hesab</b> istifadə et. Instagram avtomatik istifadəni
+        məhdudlaşdırsa, əsas hesabına toxunmaz.</span>
+    </div>
+
+    <form id="ig-login" class="ig-grid" autocomplete="off">
+      <label class="field">
+        <span>Instagram istifadəçi adı</span>
+        <div class="input-wrap">
+          <svg class="i"><use href="#i-avatar"/></svg>
+          <input type="text" name="username" placeholder="istifadeci_adi" autocomplete="off" spellcheck="false" required>
+        </div>
+      </label>
+      <label class="field">
+        <span>Şifrə</span>
+        <div class="input-wrap">
+          <svg class="i"><use href="#i-lock"/></svg>
+          <input type="password" name="password" autocomplete="new-password" required>
+          <button type="button" class="reveal" data-reveal aria-label="Şifrəni göstər"><svg class="i"><use href="#i-eye"/></svg></button>
+        </div>
+      </label>
+      <div class="ig-submit">
+        <small class="hint">🔒 Şifrən saxlanmır — yalnız giriş sessiyası bazada qalır.</small>
+        <button class="btn primary" type="submit" id="ig-login-btn">
+          <svg class="i"><use href="#i-instagram"/></svg>Daxil ol
+        </button>
+      </div>
+    </form>
+
+    <form id="ig-2fa" class="ig-grid" autocomplete="off" hidden>
+      <div class="alert info ig-full">
+        <svg class="i"><use href="#i-shield"/></svg>
+        <span>Hesabda 2 addımlı təsdiq var. SMS və ya autentifikator tətbiqindəki kodu yaz.</span>
+      </div>
+      <label class="field">
+        <span>Təsdiq kodu</span>
+        <div class="input-wrap mono">
+          <svg class="i"><use href="#i-key"/></svg>
+          <input type="text" name="code" inputmode="numeric" maxlength="8" placeholder="123456" autocomplete="one-time-code">
+        </div>
+      </label>
+      <div class="ig-submit">
+        <button class="btn ghost" type="button" id="ig-2fa-cancel">Ləğv et</button>
+        <button class="btn primary" type="submit" id="ig-2fa-btn">Təsdiqlə</button>
+      </div>
+    </form>
+
+    <details class="howto">
+      <summary>Alternativ: sessionid ilə qoş</summary>
+      <p class="muted small">Şifrə ilə giriş alınmasa (məs: Instagram təhlükəsizlik yoxlaması istəsə) bu üsulu istifadə et.</p>
+      <form id="ig-form" autocomplete="off">
+        <div class="token-row">
+          <div class="input-wrap mono">
+            <svg class="i"><use href="#i-key"/></svg>
+            <input type="password" name="sessionid" id="ig-input" placeholder="1234567890%3AAbCdEf…" spellcheck="false" autocomplete="off">
+            <button type="button" class="reveal" data-reveal aria-label="Göstər"><svg class="i"><use href="#i-eye"/></svg></button>
+          </div>
+          <button class="btn secondary" type="submit" id="ig-save">Qoş</button>
+        </div>
+      </form>
+      <ol>
+        <li>Kompüterdə brauzerdə <b>instagram.com</b>-a daxil ol.</li>
+        <li><code>F12</code> → <b>Application</b> (Firefox: <b>Storage</b>) → <b>Cookies</b> → <code>https://www.instagram.com</code></li>
+        <li><code>sessionid</code> sətrinin <b>Value</b> dəyərini kopyala, yuxarıya yapışdır.</li>
+        <li>Instagram-dan <b>çıxış etmə</b> (Log out), sadəcə brauzeri bağla.</li>
+      </ol>
+    </details>
+  </div>
 </section>
 
 <section class="card" id="ffmpeg">

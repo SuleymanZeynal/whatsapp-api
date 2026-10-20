@@ -139,25 +139,96 @@ $("#ff-form").addEventListener("submit", async (e) => {
   }
 });
 
-/* ---- Instagram sessiyası ---- */
+/* ---- Instagram hesabı ---- */
+let igToken = null;
+let igSwitching = false;
+
 function paintInstagram(d) {
   const st = $("#ig-status");
   st.className = "status " + (d.connected ? "running" : "missing");
   st.textContent = d.connected ? "Qoşulub" : "Qoşulmayıb";
-  $("#ig-info").innerHTML = d.connected
-    ? `${icon("check")}<span>${d.source === "env"
-        ? "Sessiya <code>INSTA_SESSIONID</code> mühit dəyişənindən götürülür."
-        : `Hesab: <code>@${esc(d.username)}</code> — Full HD şəkil və story aktivdir.`}</span>`
-    : `${icon("alert")}<span>Qoşulmayıb — profil şəkli 320×320 olacaq, story işləməyəcək.</span>`;
-  $("#ig-actions").hidden = !(d.connected && d.source === "panel");
-  $("#ig-save").textContent = d.connected ? "Yenilə" : "Qoş";
+
+  const showConnected = d.connected && !igSwitching;
+  $("#ig-connected").hidden = !showConnected;
+  $("#ig-connect").hidden = showConnected;
+  if (d.connected) {
+    const name = d.username || "Instagram hesabı";
+    $("#ig-name").textContent = d.username ? `@${d.username}` : name;
+    $("#ig-avatar").textContent = name.charAt(0).toUpperCase();
+    $("#ig-method").textContent = {
+      password: "Şifrə ilə daxil olunub · Full HD şəkil və story aktivdir",
+      sessionid: "sessionid ilə qoşulub · Full HD şəkil və story aktivdir",
+      env: "INSTA_SESSIONID mühit dəyişənindən götürülür",
+    }[d.method] || "";
+    $("#ig-disconnect").hidden = d.source !== "panel";
+    $("#ig-switch").hidden = d.source !== "panel";
+  }
 }
 
 async function loadInstagram() {
   try { paintInstagram(await api("/api/instagram")); } catch (err) { /* sakitcə ötür */ }
 }
 
-$("#ig-form").addEventListener("submit", async (e) => {
+function igConnected(username) {
+  igSwitching = false;
+  igToken = null;
+  $("#ig-login").reset();
+  $("#ig-2fa").reset();
+  $("#ig-login").hidden = false;
+  $("#ig-2fa").hidden = true;
+  toast(`Instagram qoşuldu: @${username}`);
+  loadInstagram();
+}
+
+async function withBusy(btn, label, fn) {
+  const old = btn.innerHTML;
+  btn.disabled = true;
+  btn.textContent = label;
+  try { await fn(); } finally { btn.disabled = false; btn.innerHTML = old; }
+}
+
+$("#ig-login").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  withBusy($("#ig-login-btn"), "Daxil olunur…", async () => {
+    try {
+      const d = await post("/api/instagram/login", { username: f.get("username"), password: f.get("password") });
+      if (d.need_2fa) {
+        igToken = d.token;
+        $("#ig-login").hidden = true;
+        $("#ig-2fa").hidden = false;
+        $('#ig-2fa input[name="code"]').focus();
+        return;
+      }
+      igConnected(d.username);
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+});
+
+$("#ig-2fa").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const code = new FormData(e.target).get("code");
+  withBusy($("#ig-2fa-btn"), "Yoxlanılır…", async () => {
+    try {
+      const d = await post("/api/instagram/2fa", { token: igToken, code });
+      igConnected(d.username);
+    } catch (err) {
+      toast(err.message, "error");
+      if (/vaxtı bitib/.test(err.message)) $("#ig-2fa-cancel").click();
+    }
+  });
+});
+
+$("#ig-2fa-cancel").addEventListener("click", () => {
+  igToken = null;
+  $("#ig-2fa").reset();
+  $("#ig-2fa").hidden = true;
+  $("#ig-login").hidden = false;
+});
+
+$("#ig-form").addEventListener("submit", (e) => {
   e.preventDefault();
   const input = $("#ig-input");
   const value = input.value.trim();
@@ -166,18 +237,20 @@ $("#ig-form").addEventListener("submit", async (e) => {
     input.focus();
     return;
   }
-  const btn = $("#ig-save");
-  btn.disabled = true;
-  btn.textContent = "Yoxlanılır…";
-  try {
-    const d = await post("/api/instagram", { sessionid: value });
-    input.value = "";
-    input.type = "password";
-    toast(`Instagram qoşuldu: @${d.username}`);
-  } catch (err) {
-    toast(err.message, "error");
-  }
-  btn.disabled = false;
+  withBusy($("#ig-save"), "Yoxlanılır…", async () => {
+    try {
+      const d = await post("/api/instagram", { sessionid: value });
+      input.value = "";
+      input.type = "password";
+      igConnected(d.username);
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+});
+
+$("#ig-switch").addEventListener("click", () => {
+  igSwitching = true;
   loadInstagram();
 });
 
@@ -193,6 +266,7 @@ $("#ig-disconnect").addEventListener("click", async () => {
     await post("/api/instagram/disconnect", {});
     toast("Instagram hesabı ayrıldı");
   } catch (err) { toast(err.message, "error"); }
+  igSwitching = false;
   loadInstagram();
 });
 

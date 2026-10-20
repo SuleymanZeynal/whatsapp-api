@@ -503,13 +503,52 @@ def api_ffmpeg():
 def api_instagram():
     """Instagram sessiyasının vəziyyəti (Full HD profil şəkli və story üçün)."""
     if os.environ.get("INSTA_SESSIONID"):
-        return jsonify({"connected": True, "source": "env", "username": ""})
-    connected = bool(get_config("instagram_sessionid"))
+        return jsonify({"connected": True, "source": "env", "method": "env", "username": ""})
+    if instagram.saved_session():
+        method = "password"
+    elif get_config("instagram_sessionid"):
+        method = "sessionid"
+    else:
+        method = None
     return jsonify({
-        "connected": connected,
-        "source": "panel" if connected else None,
+        "connected": method is not None,
+        "source": "panel" if method else None,
+        "method": method,
         "username": get_config("instagram_username") or "",
     })
+
+
+@app.route("/api/instagram/login", methods=["POST"])
+@login_required
+def api_instagram_login():
+    """İstifadəçi adı + şifrə ilə giriş. Şifrə heç yerdə saxlanmır."""
+    username = (request.form.get("username") or "").strip()
+    password = request.form.get("password") or ""
+    if not username or not password:
+        return jsonify({"ok": False, "error": "İstifadəçi adı və şifrəni yaz."}), 400
+    try:
+        status, value = instagram.login_with_password(username, password)
+    except Exception as exc:  # noqa: BLE001
+        return jsonify({"ok": False, "error": instagram.login_error_message(exc)}), 400
+    if status == "2fa":
+        return jsonify({"ok": True, "need_2fa": True, "token": value})
+    return jsonify({"ok": True, "username": value})
+
+
+@app.route("/api/instagram/2fa", methods=["POST"])
+@login_required
+def api_instagram_2fa():
+    token = request.form.get("token") or ""
+    code = (request.form.get("code") or "").strip()
+    if not code:
+        return jsonify({"ok": False, "error": "Təsdiq kodunu yaz."}), 400
+    try:
+        username = instagram.finish_two_factor(token, code)
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc), "expired": True}), 400
+    except Exception as exc:  # noqa: BLE001
+        return jsonify({"ok": False, "error": instagram.login_error_message(exc)}), 400
+    return jsonify({"ok": True, "username": username})
 
 
 @app.route("/api/instagram", methods=["POST"])
@@ -528,6 +567,7 @@ def api_instagram_save():
             "error": "Sessiya etibarsızdır və ya Instagram-a qoşulmaq alınmadı. "
                      "sessionid-ni yenidən kopyala.",
         }), 400
+    set_config("instagram_session", "")  # şifrə ilə girişi əvəz edir
     set_config("instagram_sessionid", sessionid)
     set_config("instagram_username", username)
     instagram.forget_session()
@@ -537,6 +577,7 @@ def api_instagram_save():
 @app.route("/api/instagram/disconnect", methods=["POST"])
 @login_required
 def api_instagram_disconnect():
+    set_config("instagram_session", "")
     set_config("instagram_sessionid", "")
     set_config("instagram_username", "")
     instagram.forget_session()

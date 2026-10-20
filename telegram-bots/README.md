@@ -95,16 +95,20 @@ Video linkini göndər → video gəlir. TikTok logosuz, Instagram dəstəkləni
 
 #### 🔑 Instagram hesabı (Full HD və story üçün vacibdir)
 Instagram **Full HD (1080×1080)** profil şəklini və **story-ləri** yalnız daxil olmuş
-hesaba göstərir. Hesab qoşulmasa profil şəkli 320×320 olur, story isə işləmir.
+hesaba göstərir (anonim story saytları da arxada öz hesablarını istifadə edir).
+Hesab qoşulmasa profil şəkli 320×320 olur, story isə işləmir.
 
-1. Kompüterdə brauzerdə instagram.com-a daxil ol — **əsas hesabını yox, ayrıca (ikinci) hesab** istifadə et
-2. `F12` → **Application** (Firefox: **Storage**) → **Cookies** → `https://www.instagram.com`
-3. `sessionid` dəyərini kopyala
-4. Paneldə **Tənzimləmələr → Instagram hesabı** bölməsinə yapışdır → **Qoş**
+Paneldə **Tənzimləmələr → Instagram hesabı** bölməsində:
+1. **Ayrıca (ikinci) hesabın** istifadəçi adını və şifrəsini yaz → **Daxil ol**
+2. Hesabda 2 addımlı təsdiq varsa, SMS / autentifikator kodunu yaz → **Təsdiqlə**
 
-Şifrə lazım deyil. `sessionid` şifrə qədər məxfidir — heç kimlə paylaşma.
-Instagram-dan çıxış (Log out) etsən sessiya etibarsız olur və yenisini əlavə etməlisən.
-Sessiyanın vaxtı bitəndə **Xətalar** səhifəsində xəbərdarlıq görünür.
+- 🔒 Şifrə saxlanmır — yalnız giriş sessiyası (cookie-lər) `bots.db`-də qalır
+- 🕶 Story-lərə baxanda bu hesabın adı "baxanlar" siyahısına düşmür
+  (story-lər "baxıldı" kimi işarələnmir)
+- Instagram "təhlükəsizlik yoxlaması" istəsə: telefonda Instagram-ı aç, "Bu mən idim"
+  təsdiqlə və yenidən cəhd et. Alınmasa, **Alternativ: sessionid ilə qoş** bölməsindən
+  brauzerdəki `sessionid` cookie-sini yapışdır
+- Sessiyanın vaxtı bitəndə **Xətalar** səhifəsində xəbərdarlıq çıxır — yenidən daxil ol
 
 BotFather-da avatar botun komandalarına bunu da əlavə et (`/setcommands`):
 ```
