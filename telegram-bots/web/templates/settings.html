@@ -47,6 +47,46 @@
   {% endfor %}
 </section>
 
+<section class="card" id="ffmpeg">
+  <div class="card-head">
+    <div class="head-with-icon">
+      <span class="kpi-icon info"><svg class="i"><use href="#i-tool"/></svg></span>
+      <div>
+        <h2>FFmpeg</h2>
+        <p class="muted small">Music bot mahnıları mp3-ə çevirmək üçün istifadə edir. Yoxdursa, mahnılar m4a kimi göndərilir.</p>
+      </div>
+    </div>
+    <span class="status" id="ff-status">…</span>
+  </div>
+
+  <div class="sys-row muted small" id="ff-path"></div>
+
+  <form id="ff-form" autocomplete="off">
+    <label class="field">
+      <span>FFmpeg qovluğu (istəyə bağlı)</span>
+      <div class="token-row">
+        <div class="input-wrap mono">
+          <svg class="i"><use href="#i-tool"/></svg>
+          <input type="text" name="location" id="ff-input" placeholder="C:\ffmpeg\bin" spellcheck="false">
+        </div>
+        <button class="btn secondary" type="submit">Saxla</button>
+      </div>
+      <small class="hint">Boş saxlasan, FFmpeg sistemin PATH-ində axtarılır.</small>
+    </label>
+  </form>
+
+  <details class="howto">
+    <summary>Windows-da FFmpeg necə quraşdırılır?</summary>
+    <ol>
+      <li>Terminalı (PowerShell) aç və yaz: <code>winget install Gyan.FFmpeg</code></li>
+      <li>Terminalı <b>bağla və yenidən aç</b>, yoxla: <code>ffmpeg -version</code></li>
+      <li>Paneli və botları yenidən başlat — status "Tapıldı" olacaq.</li>
+      <li>winget yoxdursa: <a href="https://www.gyan.dev/ffmpeg/builds/" target="_blank" rel="noopener">gyan.dev</a>-dən
+        "release essentials" zip-i yüklə, <code>C:\ffmpeg</code>-ə çıxar və yuxarıya <code>C:\ffmpeg\bin</code> yaz.</li>
+    </ol>
+  </details>
+</section>
+
 <section class="card">
   <div class="card-head">
     <div class="head-with-icon">

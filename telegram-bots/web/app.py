@@ -5,6 +5,7 @@ Xüsusiyyətlər:
     • İlk açılışda giriş şifrəsi təyin edilir (bazada hash kimi saxlanılır)
     • Statistika, 14 günlük qrafik, canlı fəaliyyət cədvəli, filtr və axtarış
     • İstifadəçiləri bloklama
+    • Botlarda baş verən xətalar və xəbərdarlıqlar ("Xətalar" səhifəsi)
     • Bot token-lərini saxlamaq və botları başlat/dayandır
 
 İşə salmaq:
@@ -41,11 +42,13 @@ from shared.db import (
     DB_PATH,
     block_user,
     blocked_ids,
+    clear_errors,
     get_config,
     init_db,
     set_config,
     unblock_user,
 )
+from shared.ffmpeg import ffmpeg_location, resolve
 
 PORT = int(os.environ.get("PANEL_PORT", "8080"))
 
@@ -266,6 +269,12 @@ def dashboard():
     return render_template("dashboard.html", active="dashboard")
 
 
+@app.route("/errors")
+@login_required
+def errors():
+    return render_template("errors.html", active="errors")
+
+
 @app.route("/settings")
 @login_required
 def settings():
@@ -424,6 +433,68 @@ def api_bots():
             "token_hint": ("…" + token[-4:]) if token and source == "panel" else "",
         }
     return jsonify(result)
+
+
+@app.route("/api/errors")
+@login_required
+def api_errors():
+    bot = request.args.get("bot", "")
+    level = request.args.get("level", "")
+    limit = min(max(request.args.get("limit", 50, type=int), 1), 1000)
+
+    where, params = [], []
+    if bot:
+        where.append("bot = ?")
+        params.append(bot)
+    if level:
+        where.append("level = ?")
+        params.append(level)
+    where_sql = ("WHERE " + " AND ".join(where)) if where else ""
+
+    with _db() as conn:
+        rows = conn.execute(
+            f"SELECT * FROM errors {where_sql} ORDER BY id DESC LIMIT ?", params + [limit]
+        ).fetchall()
+        matched = conn.execute(f"SELECT COUNT(*) FROM errors {where_sql}", params).fetchone()[0]
+    return jsonify({"errors": [dict(r) for r in rows], "matched": matched})
+
+
+@app.route("/api/errors/summary")
+@login_required
+def api_errors_summary():
+    """Menyudakı nişan üçün: `since` id-dən sonra neçə yeni xəta var."""
+    since = request.args.get("since", 0, type=int)
+    with _db() as conn:
+        latest = conn.execute("SELECT COALESCE(MAX(id), 0) FROM errors").fetchone()[0]
+        new = conn.execute("SELECT COUNT(*) FROM errors WHERE id > ?", (since,)).fetchone()[0]
+    return jsonify({"latest": latest, "new": new})
+
+
+@app.route("/api/errors/clear", methods=["POST"])
+@login_required
+def api_errors_clear():
+    clear_errors()
+    return jsonify({"ok": True})
+
+
+@app.route("/api/system")
+@login_required
+def api_system():
+    return jsonify({
+        "ffmpeg": ffmpeg_location(),
+        "ffmpeg_custom": get_config("ffmpeg_location") or "",
+    })
+
+
+@app.route("/api/ffmpeg", methods=["POST"])
+@login_required
+def api_ffmpeg():
+    """FFmpeg yolunu saxlayır. Boş göndərilsə sistem PATH-də axtarılır."""
+    location = (request.form.get("location") or "").strip().strip('"')
+    if location and not resolve(location):
+        return jsonify({"ok": False, "error": "Bu yolda ffmpeg tapılmadı."}), 400
+    set_config("ffmpeg_location", location)
+    return jsonify({"ok": True, "ffmpeg": ffmpeg_location()})
 
 
 def main() -> None:

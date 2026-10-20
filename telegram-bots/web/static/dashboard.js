@@ -14,24 +14,6 @@ const state = { bot: "", kind: "", q: "", limit: PAGE };
 let rowsKey = null;
 let chartKey = null;
 
-/* ---- vaxt formatları ---- */
-function relTime(iso) {
-  const t = new Date(iso).getTime();
-  if (Number.isNaN(t)) return iso;
-  const s = Math.round((Date.now() - t) / 1000);
-  if (s < 45) return "indicə";
-  const m = Math.round(s / 60);
-  if (m < 60) return `${m} dəq əvvəl`;
-  const h = Math.round(m / 60);
-  if (h < 24) return `${h} saat əvvəl`;
-  const d = Math.round(h / 24);
-  if (d < 7) return `${d} gün əvvəl`;
-  return new Date(iso).toLocaleDateString("az");
-}
-function fullTime(iso) {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString("az");
-}
 function linkify(text) {
   return esc(text).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
 }

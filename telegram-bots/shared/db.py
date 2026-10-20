@@ -5,9 +5,10 @@ Bütün botlara gələn mesajları qeyd edən sadə SQLite bazası.
 
 import os
 import sqlite3
+import traceback
 from datetime import datetime, timezone
 
-from shared.utils import URL_REGEX, detect_platform, extract_url
+from shared.utils import URL_REGEX, clean_error, detect_platform, extract_url, strip_ansi
 
 # Baza faylının yeri (layihə kökündə bots.db). BOTS_DB ilə dəyişilə bilər.
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -57,6 +58,21 @@ def init_db() -> None:
             CREATE TABLE IF NOT EXISTS config (
                 key   TEXT PRIMARY KEY,
                 value TEXT
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS errors (
+                id       INTEGER PRIMARY KEY AUTOINCREMENT,
+                ts       TEXT NOT NULL,
+                bot      TEXT,
+                level    TEXT,              -- error | warning
+                user_id  INTEGER,
+                username TEXT,
+                context  TEXT,              -- harada / hansı mesajda baş verdi
+                message  TEXT,
+                detail   TEXT               -- texniki detal (traceback)
             )
             """
         )
@@ -191,3 +207,75 @@ def make_logger(bot_name: str):
             raise ApplicationHandlerStop  # sonrakı handler-lər işləməsin
 
     return _logger
+
+
+# ---------------------------------------------------------------------------
+# Xətalar (web paneldə "Xətalar" səhifəsində görünür)
+# ---------------------------------------------------------------------------
+def log_error(bot_name, message, *, level="error", user=None, context=None, detail=None):
+    """Xətanı və ya xəbərdarlığı bazaya yazır. Heç vaxt özü xəta atmır."""
+    try:
+        init_db()  # bot hələ cədvəlləri yaratmamış ola bilər (məs: token yoxdur)
+        with _connect() as conn:
+            conn.execute(
+                "INSERT INTO errors (ts, bot, level, user_id, username, context, message, detail) "
+                "VALUES (?,?,?,?,?,?,?,?)",
+                (
+                    datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                    bot_name,
+                    level,
+                    getattr(user, "id", None),
+                    getattr(user, "username", None) or getattr(user, "first_name", None),
+                    context,
+                    message,
+                    strip_ansi(detail) or None,
+                ),
+            )
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def report_error(bot_name, update, where, exc) -> str:
+    """
+    Bot daxilində tutulan xətanı bazaya yazır və istifadəçiyə göstəriləcək
+    təmiz (rəng kodsuz) mətni qaytarır.
+    """
+    message = clean_error(exc)
+    user = getattr(update, "effective_user", None)
+    text = getattr(getattr(update, "effective_message", None), "text", None)
+    log_error(
+        bot_name,
+        message,
+        user=user,
+        context=f"{where}: {text}" if text else where,
+        detail="".join(traceback.format_exception(type(exc), exc, exc.__traceback__)),
+    )
+    return message
+
+
+def make_error_handler(bot_name: str):
+    """Tutulmayan bütün xətaları bazaya yazan handler (app.add_error_handler üçün)."""
+
+    async def _on_error(update, context):  # noqa: ANN001
+        report_error(bot_name, update, "Gözlənilməz xəta", context.error)
+
+    return _on_error
+
+
+def run_bot(app, bot_name: str) -> None:
+    """Botu işə salır; bot çökərsə (məs: səhv token) səbəbi panelə yazılır."""
+    try:
+        app.run_polling()
+    except Exception as exc:  # noqa: BLE001
+        log_error(
+            bot_name,
+            f"Bot dayandı: {clean_error(exc)}",
+            context="Bot işə salınır",
+            detail=traceback.format_exc(),
+        )
+        raise
+
+
+def clear_errors() -> None:
+    with _connect() as conn:
+        conn.execute("DELETE FROM errors")

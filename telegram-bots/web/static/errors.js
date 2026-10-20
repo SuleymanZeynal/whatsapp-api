@@ -1,0 +1,140 @@
+/* Xətalar səhifəsi: siyahı, filtrlər, həll təklifləri. */
+
+const BOTS = {
+  video_bot: { label: "Video", cls: "video", icon: "video" },
+  avatar_bot: { label: "Avatar", cls: "avatar", icon: "avatar" },
+  music_bot: { label: "Music", cls: "music", icon: "music" },
+};
+const PAGE = 50;
+const state = { bot: "", level: "", limit: PAGE };
+let listKey = null;
+
+/* Tanınan xətalar üçün həll təklifləri (ilk uyğun gələn göstərilir). */
+const HINTS = [
+  {
+    re: /ffmpeg|ffprobe/i,
+    html: `FFmpeg quraşdırılmayıb. Windows-da terminalda <code>winget install Gyan.FFmpeg</code> yaz,
+      sonra terminalı bağlayıb yenidən aç və botu yenidən başlat. Və ya
+      <a href="/settings#ffmpeg">Tənzimləmələrdə</a> FFmpeg qovluğunun yolunu göstər.`,
+  },
+  {
+    re: /token tapılmadı/i,
+    html: `<a href="/settings">Tənzimləmələrdə</a> bu bot üçün BotFather token-ini əlavə et.`,
+  },
+  {
+    re: /invalidtoken|unauthorized|rejected by the server/i,
+    html: `Token səhvdir və ya ləğv edilib. @BotFather-da <code>/mybots</code> → bot → API Token ilə
+      yeni token al və <a href="/settings">Tənzimləmələrdə</a> yenilə.`,
+  },
+  {
+    re: /conflict|terminated by other getupdates/i,
+    html: `Eyni bot iki yerdə işləyir (məs: həm <code>run_all.py</code>, həm panel). Birini dayandır.`,
+  },
+  {
+    re: /private|login required|sign in|cookies|rate.?limit|429|too many requests/i,
+    html: `Platforma girişi məhdudlaşdırıb (gizli hesab və ya çox sorğu). Bir az gözlə; davam edərsə
+      <code>COOKIES_FILE</code> ilə brauzer cookies faylı ver.`,
+  },
+  {
+    re: /unavailable|not available|removed|deleted|404/i,
+    html: `Video/profil silinib, gizlidir və ya sənin ölkəndə bağlıdır.`,
+  },
+  {
+    re: /too (big|large)|file is too big|413|50 mb/i,
+    html: `Fayl Telegram-ın 50 MB limitini aşır. Daha qısa video/mahnı yoxla.`,
+  },
+  {
+    re: /network|timed? ?out|connect|getaddrinfo|ssl/i,
+    html: `İnternet bağlantısı problemi. Bağlantını yoxla, adətən özü düzəlir.`,
+  },
+  {
+    re: /unsupported url|no video formats|unable to extract/i,
+    html: `Bu link dəstəklənmir və ya sayt dəyişib. <code>pip install -U yt-dlp</code> ilə yenilə.`,
+  },
+];
+
+function hintFor(err) {
+  // Traceback-in yalnız son sətri ("XətaTipi: mətn") — fayl yolları səhv uyğunluq verməsin
+  const lastLine = (err.detail || "").trim().split("\n").pop() || "";
+  const text = `${err.message || ""} ${lastLine}`;
+  const hit = HINTS.find((h) => h.re.test(text));
+  return hit ? hit.html : "";
+}
+
+function itemHtml(e) {
+  const b = BOTS[e.bot] || { label: e.bot || "Sistem", cls: "", icon: "bot" };
+  const warn = e.level === "warning";
+  const hint = hintFor(e);
+  return `<article class="err-item ${warn ? "warning" : "error"}">
+    <span class="err-icon">${icon(warn ? "warn" : "alert")}</span>
+    <div class="err-body">
+      <div class="err-top">
+        <span class="pill ${b.cls}">${icon(b.icon)}${esc(b.label)}</span>
+        <span class="pill ${warn ? "lvl-warning" : "lvl-error"}">${warn ? "Xəbərdarlıq" : "Xəta"}</span>
+        <span class="time" data-ts="${esc(e.ts)}" title="${esc(fullTime(e.ts))}">${relTime(e.ts)}</span>
+      </div>
+      <p class="err-msg">${esc(e.message)}</p>
+      ${e.context || e.username ? `<div class="err-meta">${[
+        e.username ? `@${esc(e.username)}` : "",
+        e.context ? esc(e.context) : "",
+      ].filter(Boolean).join(" · ")}</div>` : ""}
+      ${hint ? `<div class="err-hint">${icon("bulb")}<div><b>Necə düzəltmək olar:</b> ${hint}</div></div>` : ""}
+      ${e.detail ? `<details class="err-detail"><summary>Texniki detallar</summary><pre>${esc(e.detail)}</pre></details>` : ""}
+    </div>
+  </article>`;
+}
+
+async function load() {
+  try {
+    const data = await api(`/api/errors?${new URLSearchParams(state)}`);
+    const list = data.errors;
+    const key = JSON.stringify(list.map((e) => e.id));
+    if (key !== listKey) {
+      listKey = key;
+      $("#err-list").innerHTML = list.map(itemHtml).join("");
+    } else {
+      for (const t of $$("[data-ts]")) t.textContent = relTime(t.dataset.ts);
+    }
+    const filtered = state.bot || state.level;
+    $("#empty").hidden = list.length > 0;
+    $("#empty-title").textContent = filtered ? "Bu filtrə uyğun xəta yoxdur" : "Xəta yoxdur";
+    $("#err-count").textContent = data.matched ? `Xətalar · ${data.matched}` : "Xətalar";
+    $("#list-foot").hidden = list.length === 0;
+    $("#shown").textContent = `${list.length} / ${data.matched} göstərilir`;
+    $("#more").hidden = list.length >= data.matched;
+    if (!filtered) $("#clear").hidden = data.matched === 0;
+    if (list.length && !filtered) markErrorsSeen(list[0].id);
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+$("#f-bot").addEventListener("click", (e) => {
+  const btn = e.target.closest("button");
+  if (!btn) return;
+  $$("#f-bot button").forEach((b) => b.classList.toggle("on", b === btn));
+  Object.assign(state, { bot: btn.dataset.v, limit: PAGE });
+  load();
+});
+$("#f-level").addEventListener("change", (e) => {
+  Object.assign(state, { level: e.target.value, limit: PAGE });
+  load();
+});
+$("#more").addEventListener("click", () => { state.limit += PAGE; load(); });
+$("#clear").addEventListener("click", async () => {
+  const ok = await confirmDialog({
+    title: "Bütün xətaları təmizlə?",
+    text: "Xəta jurnalı tamamilə silinəcək. Bu əməliyyat geri qaytarılmır.",
+    ok: "Təmizlə",
+    iconName: "trash",
+  });
+  if (!ok) return;
+  try {
+    await post("/api/errors/clear", {});
+    toast("Xətalar təmizləndi");
+    load();
+  } catch (err) { toast(err.message, "error"); }
+});
+
+load();
+setInterval(() => { if (!document.hidden) load(); }, 5000);

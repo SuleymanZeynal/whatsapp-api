@@ -12,7 +12,7 @@
     try { var t = localStorage.getItem("theme"); if (t) document.documentElement.setAttribute("data-theme", t); } catch (e) {}
   </script>
 </head>
-<body>
+<body data-page="{{ active }}">
   {% include "_icons.html" %}
   <div class="app">
     <aside class="sidebar">
@@ -23,6 +23,10 @@
       <nav class="nav">
         <a href="{{ url_for('dashboard') }}" class="{{ 'active' if active == 'dashboard' }}">
           <svg class="i"><use href="#i-dashboard"/></svg><span>İcmal</span>
+        </a>
+        <a href="{{ url_for('errors') }}" class="{{ 'active' if active == 'errors' }}">
+          <svg class="i"><use href="#i-alert"/></svg><span>Xətalar</span>
+          <b class="nav-badge" id="err-badge" hidden></b>
         </a>
         <a href="{{ url_for('settings') }}" class="{{ 'active' if active == 'settings' }}">
           <svg class="i"><use href="#i-settings"/></svg><span>Tənzimləmələr</span>

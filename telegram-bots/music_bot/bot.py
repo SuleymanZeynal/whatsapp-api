@@ -4,7 +4,9 @@
 • Tək video/mahnı linki  -> mp3 göndərir
 • Pleylist linki         -> pleylistdəki mahnıları BİR-BİR yükləyib göndərir
 
-Qeyd: mp3-ə çevirmək üçün sistemdə FFmpeg quraşdırılmalıdır.
+Qeyd: mp3-ə çevirmək üçün FFmpeg lazımdır. FFmpeg tapılmasa mahnı orijinal
+m4a formatında göndərilir (Telegram onu da oxuyur).
+    Windows:        winget install Gyan.FFmpeg
     Ubuntu/Debian:  sudo apt install ffmpeg
     Mac (brew):     brew install ffmpeg
 
@@ -15,6 +17,7 @@ Qeyd: mp3-ə çevirmək üçün sistemdə FFmpeg quraşdırılmalıdır.
 
 import logging
 import os
+import re
 import tempfile
 import uuid
 
@@ -29,7 +32,15 @@ from telegram.ext import (
     filters,
 )
 
-from shared.db import get_config, make_logger
+from shared.db import (
+    get_config,
+    log_error,
+    make_error_handler,
+    make_logger,
+    report_error,
+    run_bot,
+)
+from shared.ffmpeg import ffmpeg_location
 from shared.utils import MAX_FILE_SIZE, extract_url, human_size, run_blocking
 
 logging.basicConfig(
@@ -82,30 +93,49 @@ def list_playlist_entries(url: str):
     return [(url, info.get("title") or "Audio")]
 
 
-def download_mp3(video_url: str, out_dir: str):
-    """Videonu mp3-ə çevirib yükləyir. -> (fayl_yolu, başlıq, ifaçı)"""
+def download_audio(video_url: str, out_dir: str):
+    """
+    Səsi yükləyir. FFmpeg varsa mp3-ə çevirir, yoxdursa orijinal m4a faylını saxlayır.
+    -> (fayl_yolu, başlıq, ifaçı)
+    """
     out_tmpl = os.path.join(out_dir, f"{uuid.uuid4().hex}.%(ext)s")
+    ffmpeg = ffmpeg_location()
     opts = {
-        "format": "bestaudio/best",
         "outtmpl": out_tmpl,
         "noplaylist": True,
         "quiet": True,
         "no_warnings": True,
-        "postprocessors": [
+        "no_color": True,
+    }
+    if ffmpeg:
+        opts["format"] = "bestaudio/best"
+        opts["ffmpeg_location"] = ffmpeg
+        opts["postprocessors"] = [
             {
                 "key": "FFmpegExtractAudio",
                 "preferredcodec": "mp3",
                 "preferredquality": "192",
             }
-        ],
-    }
+        ]
+    else:
+        # Çevirmə mümkün deyil — Telegram-ın birbaşa oxuduğu m4a-nı seç
+        opts["format"] = "bestaudio[ext=m4a]/bestaudio"
+
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(video_url, download=True)
-        base = os.path.splitext(ydl.prepare_filename(info))[0]
-        mp3_path = base + ".mp3"
+        path = ydl.prepare_filename(info)
+        if ffmpeg:
+            path = os.path.splitext(path)[0] + ".mp3"
         title = info.get("title") or "Audio"
         performer = info.get("uploader") or info.get("channel") or ""
-        return mp3_path, title, performer
+        return path, title, performer
+
+
+def _file_name(title: str, path: str) -> str:
+    """Telegram-da görünəcək fayl adı: "Mahnının adı.mp3"."""
+    safe = re.sub(r'[\\/:*?"<>|]+', " ", title)
+    safe = re.sub(r"\s+", " ", safe).strip()[:80] or "audio"
+    return safe + os.path.splitext(path)[1]
 
 
 async def _send_one(update, context, video_url: str, idx: int, total: int) -> bool:
@@ -118,22 +148,23 @@ async def _send_one(update, context, video_url: str, idx: int, total: int) -> bo
 
     with tempfile.TemporaryDirectory() as tmp_dir:
         try:
-            mp3_path, title, performer = await run_blocking(download_mp3, video_url, tmp_dir)
+            path, title, performer = await run_blocking(download_audio, video_url, tmp_dir)
 
-            if not os.path.exists(mp3_path):
+            if not os.path.exists(path):
                 await status.edit_text(f"{prefix}❌ Mahnı yüklənə bilmədi.")
                 return False
 
-            size = os.path.getsize(mp3_path)
+            size = os.path.getsize(path)
             if size > MAX_FILE_SIZE:
                 await status.edit_text(
                     f"{prefix}⚠️ Fayl çox böyükdür ({human_size(size)}), 50 MB limitini aşır."
                 )
                 return False
 
-            with open(mp3_path, "rb") as audio_file:
+            with open(path, "rb") as audio_file:
                 await update.message.reply_audio(
                     audio=audio_file,
+                    filename=_file_name(title, path),
                     title=title,
                     performer=performer,
                     caption=f"🎵 {title}",
@@ -142,7 +173,8 @@ async def _send_one(update, context, video_url: str, idx: int, total: int) -> bo
             return True
         except Exception as exc:  # noqa: BLE001
             logger.exception("MP3 xətası")
-            await status.edit_text(f"{prefix}❌ Xəta: {str(exc)[:150]}")
+            message = report_error("music_bot", update, f"Mahnı yüklənir ({video_url})", exc)
+            await status.edit_text(f"{prefix}❌ Xəta: {message[:150]}")
             return False
 
 
@@ -156,7 +188,8 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         entries = await run_blocking(list_playlist_entries, url)
     except Exception as exc:  # noqa: BLE001
         logger.exception("Pleylist oxuma xətası")
-        await update.message.reply_text(f"❌ Linki oxuya bilmədim: {str(exc)[:150]}")
+        message = report_error("music_bot", update, "Link oxunur", exc)
+        await update.message.reply_text(f"❌ Linki oxuya bilmədim: {message[:150]}")
         return
 
     if not entries:
@@ -181,17 +214,27 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 def main() -> None:
     token = _token()
     if not token:
+        log_error("music_bot", "Token tapılmadı — Tənzimləmələrdə əlavə et.", context="Bot işə salınır")
         raise RuntimeError(
             "Music bot token-i tapılmadı! Web paneldən (Tənzimləmələr) əlavə et "
             "və ya export MUSIC_BOT_TOKEN=\"...\""
+        )
+
+    if not ffmpeg_location():
+        log_error(
+            "music_bot",
+            "FFmpeg tapılmadı — mahnılar mp3 yerinə m4a formatında göndəriləcək.",
+            level="warning",
+            context="Bot işə salınır",
         )
 
     app = Application.builder().token(token).build()
     app.add_handler(MessageHandler(filters.ALL, make_logger("music_bot")), group=-1)
     app.add_handler(CommandHandler("start", start))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_link))
+    app.add_error_handler(make_error_handler("music_bot"))
     logger.info("🎵 Music bot işə düşdü.")
-    app.run_polling(allowed_updates=Update.ALL_TYPES)
+    run_bot(app, "music_bot")
 
 
 if __name__ == "__main__":

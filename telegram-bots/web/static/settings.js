@@ -109,5 +109,36 @@ if (pwForm) {
   });
 }
 
+/* ---- FFmpeg ---- */
+function paintFfmpeg(path) {
+  const st = $("#ff-status");
+  st.className = "status " + (path ? "running" : "missing");
+  st.textContent = path ? "Tapıldı" : "Tapılmadı";
+  $("#ff-path").innerHTML = path
+    ? `${icon("check")}<span>İstifadə olunan yol:</span><code>${esc(path)}</code>`
+    : `${icon("alert")}<span>FFmpeg tapılmadı — aşağıdakı addımlarla quraşdır.</span>`;
+}
+
+async function loadSystem() {
+  try {
+    const d = await api("/api/system");
+    paintFfmpeg(d.ffmpeg);
+    const input = $("#ff-input");
+    if (document.activeElement !== input) input.value = d.ffmpeg_custom;
+  } catch (err) { /* sakitcə ötür */ }
+}
+
+$("#ff-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    const d = await post("/api/ffmpeg", { location: $("#ff-input").value.trim() });
+    paintFfmpeg(d.ffmpeg);
+    toast(d.ffmpeg ? "FFmpeg yolu saxlanıldı" : "Saxlanıldı — FFmpeg hələ tapılmır", d.ffmpeg ? "success" : "error");
+  } catch (err) {
+    toast(err.message, "error");
+  }
+});
+
 loadBots();
+loadSystem();
 setInterval(() => { if (!document.hidden) loadBots(); }, 5000);

@@ -24,7 +24,15 @@ from telegram.ext import (
     filters,
 )
 
-from shared.db import get_config, make_logger
+from shared.db import (
+    get_config,
+    log_error,
+    make_error_handler,
+    make_logger,
+    report_error,
+    run_bot,
+)
+from shared.ffmpeg import ffmpeg_location
 from shared.utils import (
     MAX_FILE_SIZE,
     detect_platform,
@@ -74,8 +82,12 @@ def download_video(url: str, out_dir: str) -> str:
         "noplaylist": True,
         "quiet": True,
         "no_warnings": True,
+        "no_color": True,
         "merge_output_format": "mp4",
     }
+    ffmpeg = ffmpeg_location()
+    if ffmpeg:
+        ydl_opts["ffmpeg_location"] = ffmpeg
 
     if platform == "tiktok":
         # Logosuz (watermark-siz) format seçimi
@@ -138,12 +150,14 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             await status.delete()
         except Exception as exc:  # noqa: BLE001
             logger.exception("Yükləmə xətası")
-            await status.edit_text(f"❌ Xəta: {str(exc)[:200]}")
+            message = report_error("video_bot", update, "Video yüklənir", exc)
+            await status.edit_text(f"❌ Xəta: {message[:200]}")
 
 
 def main() -> None:
     token = _token()
     if not token:
+        log_error("video_bot", "Token tapılmadı — Tənzimləmələrdə əlavə et.", context="Bot işə salınır")
         raise RuntimeError(
             "Video bot token-i tapılmadı! Web paneldən (Tənzimləmələr) əlavə et "
             "və ya export VIDEO_BOT_TOKEN=\"...\""
@@ -154,8 +168,9 @@ def main() -> None:
     app.add_handler(MessageHandler(filters.ALL, make_logger("video_bot")), group=-1)
     app.add_handler(CommandHandler("start", start))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_link))
+    app.add_error_handler(make_error_handler("video_bot"))
     logger.info("🎬 Video bot işə düşdü.")
-    app.run_polling(allowed_updates=Update.ALL_TYPES)
+    run_bot(app, "video_bot")
 
 
 if __name__ == "__main__":

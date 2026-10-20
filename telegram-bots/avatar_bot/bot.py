@@ -26,7 +26,14 @@ from telegram.ext import (
     filters,
 )
 
-from shared.db import get_config, make_logger
+from shared.db import (
+    get_config,
+    log_error,
+    make_error_handler,
+    make_logger,
+    report_error,
+    run_bot,
+)
 from shared.utils import run_blocking
 from avatar_bot.extractors import (
     fetch_image,
@@ -89,8 +96,9 @@ async def _send_avatar(update, context, platform: str, username: str) -> None:
         await status.delete()
     except Exception as exc:  # noqa: BLE001
         logger.exception("Avatar xətası")
+        message = report_error("avatar_bot", update, f"{platform} avatarı (@{username})", exc)
         await status.edit_text(
-            f"❌ Alınmadı: {str(exc)[:200]}\n\n"
+            f"❌ Alınmadı: {message[:200]}\n\n"
             "İstifadəçi adını və ya linki yoxla. Profil açıq (public) olmalıdır."
         )
 
@@ -124,6 +132,7 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 def main() -> None:
     token = _token()
     if not token:
+        log_error("avatar_bot", "Token tapılmadı — Tənzimləmələrdə əlavə et.", context="Bot işə salınır")
         raise RuntimeError(
             "Avatar bot token-i tapılmadı! Web paneldən (Tənzimləmələr) əlavə et "
             "və ya export AVATAR_BOT_TOKEN=\"...\""
@@ -135,8 +144,9 @@ def main() -> None:
     app.add_handler(CommandHandler("tiktok", cmd_tiktok))
     app.add_handler(CommandHandler("insta", cmd_insta))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text))
+    app.add_error_handler(make_error_handler("avatar_bot"))
     logger.info("🖼️ Avatar bot işə düşdü.")
-    app.run_polling(allowed_updates=Update.ALL_TYPES)
+    run_bot(app, "avatar_bot")
 
 
 if __name__ == "__main__":

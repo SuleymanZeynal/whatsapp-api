@@ -49,3 +49,19 @@ async def run_blocking(func, *args):
     """
     loop = asyncio.get_running_loop()
     return await loop.run_in_executor(None, func, *args)
+
+
+# Terminal rəng kodları (məs: "\x1b[0;31m"), Telegram-da "[0;31m" kimi görünür
+_ANSI_RE = re.compile(r"\x1b?\[\d+(?:;\d+)*m")
+
+
+def strip_ansi(text: str) -> str:
+    """Terminal rəng kodlarını silir."""
+    return _ANSI_RE.sub("", text or "")
+
+
+def clean_error(exc) -> str:
+    """Xəta mətnini rəng kodlarından və "ERROR:" prefiksindən təmizləyir."""
+    text = strip_ansi(str(exc)).strip()
+    text = re.sub(r"^ERROR:\s*", "", text)
+    return text or exc.__class__.__name__

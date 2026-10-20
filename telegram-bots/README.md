@@ -16,10 +16,13 @@ Ortaq kod `shared/` qovluğundadır. Bütün mesajlar `bots.db` (SQLite) bazası
 ## 1️⃣ Tələblər
 
 - **Python 3.9+**
-- **FFmpeg** (yalnız music_bot üçün — mp3-ə çevirmək lazımdır)
+- **FFmpeg** (music_bot mp3-ə çevirmək üçün; yoxdursa mahnılar m4a kimi göndərilir)
+  - Windows: `winget install Gyan.FFmpeg`, sonra terminalı **bağlayıb yenidən aç**
+    və `ffmpeg -version` ilə yoxla. winget yoxdursa
+    [gyan.dev](https://www.gyan.dev/ffmpeg/builds/)-dən "release essentials" zip-i yüklə,
+    `C:\ffmpeg`-ə çıxar və paneldə **Tənzimləmələr → FFmpeg** bölməsinə `C:\ffmpeg\bin` yaz
   - Ubuntu/Debian: `sudo apt install ffmpeg`
   - Mac: `brew install ffmpeg`
-  - Windows: [ffmpeg.org](https://ffmpeg.org/download.html)-dan yüklə
 
 ## 2️⃣ Qurulum
 
@@ -121,6 +124,9 @@ Brauzerdə aç: **http://localhost:8080** (serverdə: `http://SERVER_IP:8080`)
 - 🔎 Filtr: bota görə, növə görə (komanda/link/mesaj), mətn/istifadəçi axtarışı
 - 🚫 **Bloklama**: istifadəçini blokla/aç. Bloklanan şəxsin mesajları yenə qeyd
   olunur, amma **bot ona cavab vermir**. Blok bütün 3 bota təsir edir.
+- ⚠️ **Xətalar** səhifəsi: botlarda baş verən hər xəta (kim, hansı mesajda, texniki
+  detal) və **necə düzəltmək olar** təklifi. Yeni xəta olanda menyuda qırmızı nişan çıxır.
+  Bot çökəndə (məs: səhv token) səbəbi də burada görünür.
 - 🌗 Açıq / qaranlıq tema, telefonda da rahat işləyir
 
 | Dəyişən | Nə üçün |

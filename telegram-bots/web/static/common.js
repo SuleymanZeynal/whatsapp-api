@@ -16,6 +16,25 @@ function icon(name) {
   return `<svg class="i"><use href="#i-${name}"/></svg>`;
 }
 
+/* ---- vaxt formatları ---- */
+function relTime(iso) {
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return iso;
+  const s = Math.round((Date.now() - t) / 1000);
+  if (s < 45) return "indicə";
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} dəq əvvəl`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h} saat əvvəl`;
+  const d = Math.round(h / 24);
+  if (d < 7) return `${d} gün əvvəl`;
+  return new Date(iso).toLocaleDateString("az");
+}
+function fullTime(iso) {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString("az");
+}
+
 async function api(url, opts = {}) {
   const res = await fetch(url, { credentials: "same-origin", ...opts });
   if (res.status === 401) {
@@ -109,3 +128,27 @@ document.addEventListener("click", (e) => {
     if (label) label.textContent = v ? words[s] : initial;
   });
 })();
+
+/* ---- menyuda yeni xəta nişanı ---- */
+const ERR_SEEN_KEY = "errSeen";
+function errSeen() {
+  try { return Number(localStorage.getItem(ERR_SEEN_KEY)) || 0; } catch (e) { return 0; }
+}
+function markErrorsSeen(id) {
+  try { localStorage.setItem(ERR_SEEN_KEY, String(id)); } catch (e) { /* yaddaş bağlıdır */ }
+  const badge = $("#err-badge");
+  if (badge) badge.hidden = true;
+}
+async function refreshErrorBadge() {
+  const badge = $("#err-badge");
+  if (!badge || document.body.dataset.page === "errors") return;
+  try {
+    const d = await api(`/api/errors/summary?since=${errSeen()}`);
+    badge.textContent = d.new > 99 ? "99+" : String(d.new);
+    badge.hidden = d.new === 0;
+  } catch (e) { /* sakitcə ötür */ }
+}
+if ($("#err-badge")) {
+  refreshErrorBadge();
+  setInterval(() => { if (!document.hidden) refreshErrorBadge(); }, 15000);
+}
