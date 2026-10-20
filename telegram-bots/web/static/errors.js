@@ -58,6 +58,12 @@ const HINTS = [
     html: `İnternet bağlantısı problemi. Bağlantını yoxla, adətən özü düzəlir.`,
   },
   {
+    re: /tiktok.*unexpected response|unexpected response from webpage/i,
+    html: `TikTok bot qorumasını dəyişib. Bot avtomatik başqa brauzer kimi yenidən cəhd edir; yenə alınmırsa
+      terminalda <code>pip install -U "yt-dlp[default,pin-curl-cffi]"</code> yaz və video botu yenidən başlat.
+      Bəzi internet bağlantılarında (VPN, server IP) TikTok daha sərtdir — başqa şəbəkədə yoxla.`,
+  },
+  {
     re: /unsupported url|no video formats|unable to extract/i,
     html: `Bu link dəstəklənmir və ya sayt dəyişib. <code>pip install -U yt-dlp</code> ilə yenilə.`,
   },

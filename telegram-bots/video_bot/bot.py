@@ -14,6 +14,7 @@ import tempfile
 import uuid
 
 import yt_dlp
+from yt_dlp.networking.impersonate import ImpersonateTarget
 from telegram import Update
 from telegram.constants import ChatAction
 from telegram.ext import (
@@ -35,6 +36,7 @@ from shared.db import (
 from shared.ffmpeg import ffmpeg_location
 from shared.utils import (
     MAX_FILE_SIZE,
+    clean_error,
     detect_platform,
     extract_url,
     human_size,
@@ -48,6 +50,21 @@ logging.basicConfig(
 logger = logging.getLogger("video_bot")
 
 COOKIES_FILE = os.environ.get("COOKIES_FILE")
+
+# TikTok bot qorumasını tez-tez dəyişir: bəzən yt-dlp-nin seçdiyi brauzer
+# "barmaq izini" bloklayır ("Unexpected response from webpage request").
+# Belə olanda başqa brauzer kimi yenidən cəhd edirik (yt-dlp issue #17604).
+_DESKTOP_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+TIKTOK_ATTEMPTS = [
+    {},  # yt-dlp-nin öz seçimi
+    {"impersonate": "chrome-131", "user_agent": _DESKTOP_UA},
+    {"impersonate": "safari-18.4"},
+    {"impersonate": "firefox-135"},
+]
+_RETRYABLE = ("unexpected response", "unable to extract", "blocked", "http error 403", "captcha", "challenge")
 
 
 def _token():
@@ -102,6 +119,32 @@ def download_video(url: str, out_dir: str) -> str:
     if COOKIES_FILE and os.path.exists(COOKIES_FILE):
         ydl_opts["cookiefile"] = COOKIES_FILE
 
+    if platform != "tiktok":
+        return _download(url, ydl_opts)
+
+    last_error = None
+    for attempt in TIKTOK_ATTEMPTS:
+        opts = dict(ydl_opts)
+        if attempt.get("impersonate"):
+            opts["impersonate"] = ImpersonateTarget.from_str(attempt["impersonate"])
+        if attempt.get("user_agent"):
+            opts["http_headers"] = {"User-Agent": attempt["user_agent"]}
+        try:
+            return _download(url, opts)
+        except Exception as exc:  # noqa: BLE001
+            text = str(exc).lower()
+            if "impersonate target" in text and "not available" in text:
+                continue  # bu brauzer quraşdırılmış curl_cffi-də yoxdur — növbətisi
+            if not any(word in text for word in _RETRYABLE):
+                raise  # məs: video silinib — başqa brauzer kömək etməz
+            logger.warning(
+                "TikTok cəhdi alınmadı (%s): %s", attempt.get("impersonate", "standart"), clean_error(exc)
+            )
+            last_error = exc
+    raise last_error
+
+
+def _download(url: str, ydl_opts: dict) -> str:
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
         info = ydl.extract_info(url, download=True)
         filename = ydl.prepare_filename(info)

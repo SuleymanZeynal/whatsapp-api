@@ -64,4 +64,6 @@ def clean_error(exc) -> str:
     """Xəta mətnini rəng kodlarından və "ERROR:" prefiksindən təmizləyir."""
     text = strip_ansi(str(exc)).strip()
     text = re.sub(r"^ERROR:\s*", "", text)
+    # yt-dlp-nin "please report this issue on ..." əlavəsi istifadəçiyə lazım deyil
+    text = re.sub(r";?\s*please report this issue on .*$", "", text, flags=re.I | re.S).strip()
     return text or exc.__class__.__name__
