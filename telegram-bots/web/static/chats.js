@@ -90,7 +90,11 @@ async function loadList() {
 
 /* ---- media ---- */
 function mediaHtml(m, bot) {
-  if (!m.file_id) return "";
+  if (!m.file_id) {
+    if (!m.pending) return "";
+    return `<div class="m-pending">${icon("alert")}<span><b>${esc(KIND_LABEL[m.kind] || "Fayl")} göndərildi</b>
+      Telegram vaxtında təsdiq etmədi (Timed out), ona görə önizləmə yoxdur. Fayl adətən yenə də çatdırılır.</span></div>`;
+  }
   const src = `/media/${bot}/${encodeURIComponent(m.file_id)}`;
   const poster = m.thumb_file_id ? `/media/${bot}/${encodeURIComponent(m.thumb_file_id)}` : "";
   const tooBig = m.file_size && m.file_size > TG_LIMIT;
@@ -129,7 +133,7 @@ function mediaHtml(m, bot) {
 }
 
 function messageKey(m) { return `${m.dir}-${m.id}`; }
-function messageSig(m) { return `${m.text || ""}|${m.edited_ts || ""}|${m.deleted || 0}|${m.file_id || ""}`; }
+function messageSig(m) { return `${m.text || ""}|${m.edited_ts || ""}|${m.deleted || 0}|${m.file_id || ""}|${m.pending || 0}`; }
 
 function messageHtml(m, bot) {
   const out = m.dir === "out";

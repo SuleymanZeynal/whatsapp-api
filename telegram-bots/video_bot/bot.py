@@ -24,7 +24,7 @@ from telegram.ext import (
     filters,
 )
 
-from shared.outgoing import build_application
+from shared.outgoing import build_application, is_upload_timeout, report_upload_timeout
 from shared.db import (
     get_config,
     log_error,
@@ -194,6 +194,9 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                 )
             await status.delete()
         except Exception as exc:  # noqa: BLE001
+            if is_upload_timeout(exc):
+                await report_upload_timeout("video_bot", update, status, f"Video göndərilir ({url})")
+                return
             logger.exception("Yükləmə xətası")
             message = report_error("video_bot", update, "Video yüklənir", exc)
             await status.edit_text(f"❌ Xəta: {message[:200]}")

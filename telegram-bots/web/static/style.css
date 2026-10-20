@@ -1230,6 +1230,18 @@ code {
   font-size: 12.5px;
 }
 .m-missing { background: var(--surface-2); color: var(--muted); }
+.m-pending {
+  display: flex;
+  gap: 9px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--warning-soft);
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.m-pending .i { width: 16px; height: 16px; flex: none; margin-top: 1px; color: var(--warning); }
+.m-pending b { display: block; color: var(--text); font-size: 13px; }
 .m-note .i, .m-missing .i { width: 16px; height: 16px; }
 
 .uava a, .user a.name-link { color: inherit; }

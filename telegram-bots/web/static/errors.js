@@ -70,6 +70,12 @@ const HINTS = [
     html: `İnternet bağlantısı problemi. Bağlantını yoxla, adətən özü düzəlir.`,
   },
   {
+    re: /vaxtında təsdiq etmədi|timed out/i,
+    html: `Telegram-a fayl yükləmə uzun çəkib. Bu, adətən xəta deyil — fayl istifadəçiyə çatdırılır
+      (Söhbətlərdə "təsdiqlənmədi" qeydi ilə görünür). Bot böyük fayllar üçün 5 dəqiqəyə qədər gözləyir;
+      tez-tez olursa internetinin <b>yükləmə (upload)</b> sürətini yoxla.`,
+  },
+  {
     re: /tiktok.*unexpected response|unexpected response from webpage/i,
     html: `TikTok bot qorumasını dəyişib. Bot avtomatik başqa brauzer kimi yenidən cəhd edir; yenə alınmırsa
       terminalda <code>pip install -U "yt-dlp[default,pin-curl-cffi]"</code> yaz və video botu yenidən başlat.

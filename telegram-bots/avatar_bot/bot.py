@@ -28,7 +28,7 @@ from telegram.ext import (
     filters,
 )
 
-from shared.outgoing import build_application
+from shared.outgoing import build_application, is_upload_timeout, report_upload_timeout
 from shared.db import (
     get_config,
     log_error,
@@ -110,6 +110,9 @@ async def _send_avatar(update, context, platform: str, username: str) -> None:
         )
         await status.delete()
     except Exception as exc:  # noqa: BLE001
+        if is_upload_timeout(exc):
+            await report_upload_timeout("avatar_bot", update, status, f"{platform} avatarı (@{username})")
+            return
         logger.exception("Avatar xətası")
         message = report_error("avatar_bot", update, f"{platform} avatarı (@{username})", exc)
         hint = (
@@ -190,6 +193,9 @@ async def _send_stories(update, context, username: str) -> None:
                     await update.message.reply_photo(data, caption=f"🕒 {_ago(date)}")
         await status.delete()
     except Exception as exc:  # noqa: BLE001
+        if is_upload_timeout(exc):
+            await report_upload_timeout("avatar_bot", update, status, f"instagram story (@{username})")
+            return
         logger.exception("Story xətası")
         message = report_error("avatar_bot", update, f"instagram story (@{username})", exc)
         await status.edit_text(f"❌ Story-lər alınmadı: {_user_message(exc, message)[:200]}")

@@ -87,11 +87,16 @@ def init_db() -> None:
                 title         TEXT,
                 deleted       INTEGER DEFAULT 0,  -- bot sonra sildi (məs: "⏳ Yüklənir..." statusu)
                 edited_ts     TEXT,
+                pending       INTEGER DEFAULT 0,  -- göndərildi, amma Telegram vaxtında təsdiq etmədi
                 UNIQUE (bot, chat_id, message_id)
             )
             """
         )
         conn.execute("CREATE INDEX IF NOT EXISTS idx_outgoing_chat ON outgoing(bot, chat_id, ts)")
+        # Köhnə bazalara sonradan əlavə olunan sütunlar
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(outgoing)")}
+        if "pending" not in columns:
+            conn.execute("ALTER TABLE outgoing ADD COLUMN pending INTEGER DEFAULT 0")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS errors (
@@ -382,6 +387,22 @@ def mark_outgoing_deleted(bot_name: str, chat_id, message_ids) -> None:
             conn.executemany(
                 "UPDATE outgoing SET deleted = 1 WHERE bot = ? AND chat_id = ? AND message_id = ?",
                 [(bot_name, chat_id, mid) for mid in message_ids],
+            )
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def log_outgoing_unconfirmed(bot_name: str, chat_id, kind: str, text) -> None:
+    """
+    Fayl Telegram-a göndərildi, amma cavab vaxtında gəlmədi (timeout). Telegram faylı
+    adətən yenə də çatdırır — panel bunu "təsdiqlənmədi" qeydi ilə göstərir.
+    """
+    try:
+        with _connect() as conn:
+            conn.execute(
+                "INSERT INTO outgoing (ts, bot, chat_id, message_id, kind, text, pending) "
+                "VALUES (?,?,?,?,?,?,1)",
+                (_now(), bot_name, chat_id, None, kind, text),
             )
     except Exception:  # noqa: BLE001
         pass

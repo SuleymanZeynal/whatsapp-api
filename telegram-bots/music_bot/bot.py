@@ -31,7 +31,7 @@ from telegram.ext import (
     filters,
 )
 
-from shared.outgoing import build_application
+from shared.outgoing import build_application, is_upload_timeout, report_upload_timeout
 from shared.db import (
     get_config,
     log_error,
@@ -174,6 +174,9 @@ async def _send_one(update, context, video_url: str, idx: int, total: int) -> bo
             await status.delete()
             return True
         except Exception as exc:  # noqa: BLE001
+            if is_upload_timeout(exc):
+                await report_upload_timeout("music_bot", update, status, f"Mahnı göndərilir ({video_url})")
+                return True  # Telegram faylı adətən çatdırır
             logger.exception("MP3 xətası")
             message = report_error("music_bot", update, f"Mahnı yüklənir ({video_url})", exc)
             await status.edit_text(f"{prefix}❌ Xəta: {message[:150]}")
