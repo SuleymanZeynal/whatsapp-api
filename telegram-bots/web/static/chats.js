@@ -49,7 +49,7 @@ function hue(id) { return id ? (Number(id) * 47) % 360 : 230; }
 
 /* ---- söhbət siyahısı ---- */
 function previewText(c) {
-  const prefix = c.dir === "out" ? "Bot: " : "";
+  const prefix = { out: "Bot: ", admin: "Siz: " }[c.dir] || "";
   const body = c.kind && c.kind !== "text" ? (KIND_LABEL[c.kind] || c.kind) + (c.text ? ` · ${c.text}` : "") : (c.text || "");
   return prefix + body;
 }
@@ -133,15 +133,16 @@ function mediaHtml(m, bot) {
 }
 
 function messageKey(m) { return `${m.dir}-${m.id}`; }
-function messageSig(m) { return `${m.text || ""}|${m.edited_ts || ""}|${m.deleted || 0}|${m.file_id || ""}|${m.pending || 0}`; }
+function messageSig(m) { return `${m.text || ""}|${m.edited_ts || ""}|${m.deleted || 0}|${m.file_id || ""}|${m.pending || 0}|${m.by_admin || 0}`; }
 
 function messageHtml(m, bot) {
   const out = m.dir === "out";
   const meta = [clock(m.ts), m.edited_ts ? "redaktə edilib" : "", m.deleted ? "bot sildi" : ""].filter(Boolean).join(" · ");
   const text = m.text ? `<div class="msg-text">${linkify(m.text)}</div>` : "";
   const media = out ? mediaHtml(m, bot) : "";
-  return `<div class="msg ${out ? "out" : "in"}${m.deleted ? " deleted" : ""}${media ? " has-media" : ""}" data-key="${messageKey(m)}" data-day="${esc(dayLabel(m.ts))}">
-    <div class="bubble">${media}${text}<div class="msg-meta">${esc(meta)}</div></div>
+  const admin = m.by_admin ? '<span class="admin-tag">Admin</span>' : "";
+  return `<div class="msg ${out ? "out" : "in"}${m.by_admin ? " admin" : ""}${m.deleted ? " deleted" : ""}${media ? " has-media" : ""}" data-key="${messageKey(m)}" data-day="${esc(dayLabel(m.ts))}">
+    <div class="bubble">${media}${text}<div class="msg-meta">${admin}${esc(meta)}</div></div>
   </div>`;
 }
 
@@ -210,8 +211,86 @@ function openChat(bot, chat, push = true) {
     el.classList.toggle("active", el.dataset.bot === bot && Number(el.dataset.chat) === Number(chat));
   }
   if (push) history.replaceState(null, "", `/chats?bot=${bot}&chat=${chat}`);
+  resetComposer();
+  const b = BOTS[bot];
+  $("#composer-hint").textContent = `Mesaj ${b ? b.label + " bot" : "bot"} vasitəsilə istifadəçiyə göndəriləcək`;
   loadChat(true);
 }
+
+/* ---- paneldən mesaj göndərmə ---- */
+const MAX_UPLOAD = 50 * 1024 * 1024;
+let attached = null;
+
+function resetComposer() {
+  $("#msg-input").value = "";
+  autosize();
+  setAttachment(null);
+}
+function autosize() {
+  const t = $("#msg-input");
+  t.style.height = "auto";
+  t.style.height = `${Math.min(t.scrollHeight, 160)}px`;
+}
+function setAttachment(file) {
+  attached = file;
+  $("#file-input").value = "";
+  $("#attach-chip").hidden = !file;
+  if (file) $("#attach-name").textContent = `${file.name} · ${sizeText(file.size)}`;
+  $("#msg-input").placeholder = file ? "Faylın altına yazı (istəyə bağlı)…" : "Mesaj yaz… (Enter — göndər, Shift+Enter — yeni sətir)";
+  $("#msg-input").maxLength = file ? 1024 : 4096;
+}
+
+$("#file-input").addEventListener("change", (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  if (file.size > MAX_UPLOAD) {
+    toast("Fayl çox böyükdür — Telegram botu 50 MB-a qədər göndərə bilir.", "error");
+    e.target.value = "";
+    return;
+  }
+  setAttachment(file);
+  $("#msg-input").focus();
+});
+$("#attach-remove").addEventListener("click", () => setAttachment(null));
+$("#msg-input").addEventListener("input", autosize);
+$("#msg-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    $("#composer").requestSubmit();
+  }
+});
+
+let sending = false;
+$("#composer").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (sending || !state.open) return;
+  const text = $("#msg-input").value.trim();
+  if (!text && !attached) return;
+
+  const { bot, chat } = state.open;
+  const fd = new FormData();
+  fd.append("text", text);
+  if (attached) fd.append("file", attached);
+
+  sending = true;
+  const btn = $("#send-btn");
+  btn.disabled = true;
+  btn.classList.add("busy");
+  try {
+    await api(`/api/chats/${bot}/${chat}/send`, { method: "POST", body: fd });
+    if (state.open && state.open.bot === bot && state.open.chat === chat) resetComposer();
+    await loadChat(true);
+    listKey = null;
+    loadList();
+  } catch (err) {
+    toast(err.message, "error");
+  } finally {
+    sending = false;
+    btn.disabled = false;
+    btn.classList.remove("busy");
+    $("#msg-input").focus();
+  }
+});
 
 /* ---- hadisələr ---- */
 $("#chat-list").addEventListener("click", (e) => {
@@ -272,8 +351,6 @@ const params = new URLSearchParams(location.search);
 loadList().then(() => {
   if (params.get("bot") && params.get("chat")) openChat(params.get("bot"), params.get("chat"), false);
 });
-setInterval(() => {
-  if (document.hidden) return;
-  loadList();
-  loadChat();
-}, 5000);
+// Açıq söhbət hər 3 san., siyahı hər 6 san. yenilənir (istifadəçinin cavabı tez görünsün)
+setInterval(() => { if (!document.hidden) loadChat(); }, 3000);
+setInterval(() => { if (!document.hidden) loadList(); }, 6000);

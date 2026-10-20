@@ -50,6 +50,7 @@ from shared.db import (
     clear_errors,
     get_config,
     init_db,
+    log_outgoing,
     set_config,
     unblock_user,
 )
@@ -117,7 +118,14 @@ app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
     PERMANENT_SESSION_LIFETIME=timedelta(days=14),
+    # Paneldən istifadəçiyə göndərilən fayl: Telegram botları 50 MB-a qədər yükləyə bilir
+    MAX_CONTENT_LENGTH=51 * 1024 * 1024,
 )
+
+
+@app.errorhandler(413)
+def _too_large(_error):
+    return jsonify({"ok": False, "error": "Fayl çox böyükdür — Telegram botu 50 MB-a qədər göndərə bilir."}), 413
 
 
 # ---------------------------------------------------------------------------
@@ -519,7 +527,8 @@ def api_chats():
                 SELECT bot, chat_id, ts, text, 'text' AS kind, 'in' AS dir
                   FROM events WHERE chat_id IS NOT NULL {bot_sql}
                 UNION ALL
-                SELECT bot, chat_id, ts, text, kind, 'out' AS dir
+                SELECT bot, chat_id, ts, text, kind,
+                       CASE WHEN by_admin = 1 THEN 'admin' ELSE 'out' END AS dir
                   FROM outgoing WHERE deleted = 0 {bot_sql}
             ), ranked AS (
                 SELECT *,
@@ -596,6 +605,84 @@ def api_chat(bot, chat_id):
         "messages": items[-limit:],
         "hidden_deleted": hidden,
     })
+
+
+_TG_ERRORS = {
+    "bot was blocked by the user": "İstifadəçi botu bloklayıb — mesaj çatdırıla bilməz.",
+    "chat not found": "Bu istifadəçi ilə söhbət tapılmadı (botu hələ başlatmayıb).",
+    "user is deactivated": "İstifadəçinin Telegram hesabı silinib.",
+    "message is too long": "Mesaj çox uzundur.",
+    "too many requests": "Telegram çox sorğu səbəbindən gözləməyi tələb edir — bir az sonra yenidən cəhd et.",
+    "wrong file identifier": "Fayl Telegram tərəfindən qəbul edilmədi.",
+    "request entity too large": "Fayl çox böyükdür — Telegram botu 50 MB-a qədər göndərə bilir.",
+}
+
+
+def _send_method(mime: str, size: int):
+    """Faylın növünə görə Telegram metodu və sahəsi: şəkil, video, audio və ya sənəd."""
+    if mime.startswith("image/") and mime != "image/gif" and size <= 10 * 1024 * 1024:
+        return "sendPhoto", "photo"
+    if mime == "image/gif":
+        return "sendAnimation", "animation"
+    if mime.startswith("video/"):
+        return "sendVideo", "video"
+    if mime.startswith("audio/"):
+        return "sendAudio", "audio"
+    return "sendDocument", "document"
+
+
+@app.route("/api/chats/<bot>/<int:chat_id>/send", methods=["POST"])
+@login_required
+def api_chat_send(bot, chat_id):
+    """Admin paneldən istifadəçiyə botun adından mesaj və ya fayl göndərir."""
+    if bot not in BOT_KEYS:
+        return jsonify({"ok": False, "error": "Naməlum bot"}), 404
+    token = bot_token(bot)
+    if not token:
+        return jsonify({"ok": False, "error": "Bu bot üçün token yoxdur — Tənzimləmələrdə əlavə et."}), 400
+
+    text = (request.form.get("text") or "").strip()
+    upload = request.files.get("file")
+    if upload and not upload.filename:
+        upload = None
+    if not text and not upload:
+        return jsonify({"ok": False, "error": "Mesaj boşdur."}), 400
+
+    api_url = f"https://api.telegram.org/bot{token}"
+    try:
+        if upload:
+            if len(text) > 1024:
+                return jsonify({"ok": False, "error": "Fayl altındakı yazı 1024 simvoldan uzun ola bilməz."}), 400
+            upload.stream.seek(0, os.SEEK_END)
+            size = upload.stream.tell()
+            upload.stream.seek(0)
+            method, field = _send_method(upload.mimetype or "", size)
+            data = {"chat_id": chat_id}
+            if text:
+                data["caption"] = text
+            if method == "sendVideo":
+                data["supports_streaming"] = "true"
+            resp = requests.post(
+                f"{api_url}/{method}",
+                data=data,
+                files={field: (upload.filename, upload.stream, upload.mimetype or "application/octet-stream")},
+                timeout=(15, 300),
+            )
+        else:
+            if len(text) > 4096:
+                return jsonify({"ok": False, "error": "Mesaj 4096 simvoldan uzun ola bilməz."}), 400
+            resp = requests.post(f"{api_url}/sendMessage", data={"chat_id": chat_id, "text": text}, timeout=30)
+        result = resp.json()
+    except Exception:  # noqa: BLE001 — xəta mətnində token ola bilər, göstərmirik
+        return jsonify({"ok": False, "error": "Telegram-a qoşulmaq alınmadı."}), 502
+
+    if not result.get("ok"):
+        desc = str(result.get("description", ""))
+        friendly = next((msg for key, msg in _TG_ERRORS.items() if key in desc.lower()), None)
+        return jsonify({"ok": False, "error": friendly or f"Telegram: {desc}"}), 400
+
+    log_outgoing(bot, result["result"], by_admin=True)
+    return jsonify({"ok": True, "message_id": result["result"].get("message_id")})
 
 
 _TG_FILE_LIMIT = 20 * 1024 * 1024  # Telegram bot API faylları 20 MB-a qədər verir

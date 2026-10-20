@@ -54,6 +54,26 @@
         </label>
       </div>
       <div class="chat-body" id="chat-body"></div>
+
+      <form class="composer" id="composer" autocomplete="off">
+        <div class="attach-chip" id="attach-chip" hidden>
+          <svg class="i"><use href="#i-file"/></svg>
+          <span id="attach-name"></span>
+          <button type="button" class="reveal" id="attach-remove" aria-label="Faylı sil"><svg class="i"><use href="#i-x"/></svg></button>
+        </div>
+        <div class="composer-row">
+          <label class="icon-btn" title="Fayl əlavə et (şəkil, video, audio, sənəd — 50 MB-a qədər)">
+            <svg class="i"><use href="#i-clip"/></svg>
+            <input type="file" id="file-input" hidden>
+          </label>
+          <textarea id="msg-input" rows="1" maxlength="4096"
+                    placeholder="Mesaj yaz… (Enter — göndər, Shift+Enter — yeni sətir)"></textarea>
+          <button class="btn primary send-btn" type="submit" id="send-btn" aria-label="Göndər" title="Göndər">
+            <svg class="i"><use href="#i-send"/></svg>
+          </button>
+        </div>
+        <div class="composer-hint" id="composer-hint">Mesaj bot vasitəsilə göndəriləcək</div>
+      </form>
     </div>
   </div>
 </section>

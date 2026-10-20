@@ -166,6 +166,12 @@ Brauzerdə aç: **http://localhost:8080** (serverdə: `http://SERVER_IP:8080`)
   - Telegram bot API 20 MB-dan böyük faylları vermir — belə videolarda yalnız örtük şəkli görünür
   - Bot sonradan sildiyi status mesajları ("⏳ Yüklənir...") gizlidir, "Silinənlər" ilə göstərmək olar
   - Bu yenilikdən əvvəl göndərilmiş mesajlar qeyd olunmayıb — yalnız bundan sonrakılar görünür
+  - ✉️ **Paneldən cavab yaz**: söhbətin altındakı sahədən istifadəçiyə həmin bot adından
+    mesaj göndər. `Enter` — göndər, `Shift+Enter` — yeni sətir. 📎 ilə şəkil, video, mp3 və
+    ya istənilən fayl (50 MB-a qədər) əlavə etmək olar, yazdığın mətn onun altyazısı olur.
+    Sənin göndərdiklərin **ADMİN** nişanı ilə görünür, siyahıda "Siz:" yazılır.
+    Söhbət hər 3 saniyədə özü yenilənir — istifadəçinin cavabı dərhal görünür.
+  - İstifadəçi botu bloklayıbsa və ya botu heç başlatmayıbsa, panel bunu aydın yazır
 - ⚠️ **Xətalar** səhifəsi: botlarda baş verən hər xəta (kim, hansı mesajda, texniki
   detal) və **necə düzəltmək olar** təklifi. Yeni xəta olanda menyuda qırmızı nişan çıxır.
   Bot çökəndə (məs: səhv token) səbəbi də burada görünür.

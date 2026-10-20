@@ -1269,3 +1269,72 @@ a.name-link:hover { text-decoration: underline; }
   border-top: 1px solid var(--border);
 }
 .tool-row p { margin: 3px 0 10px; }
+
+/* ---------- paneldən mesaj göndərmə ---------- */
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px 10px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+.composer-row { display: flex; align-items: flex-end; gap: 8px; }
+.composer-row .icon-btn { width: 42px; height: 42px; border-radius: 12px; cursor: pointer; }
+.composer textarea {
+  flex: 1;
+  min-height: 42px;
+  max-height: 160px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.45;
+  resize: none;
+  outline: 0;
+  transition: border-color .15s, box-shadow .15s, background .15s;
+}
+.composer textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); background: var(--surface); }
+.send-btn { width: 42px; height: 42px; padding: 0; border-radius: 12px; }
+.send-btn .i { width: 18px; height: 18px; }
+.send-btn.busy .i { animation: send-pulse .8s ease-in-out infinite; }
+@keyframes send-pulse { 50% { opacity: .35; transform: translateX(2px); } }
+.composer-hint { font-size: 11.5px; color: var(--muted); padding-left: 50px; }
+.attach-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 4px 4px 4px 12px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+.attach-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attach-chip .i { width: 15px; height: 15px; flex: none; }
+.attach-chip .reveal { width: 26px; height: 26px; color: inherit; }
+.admin-tag {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+  vertical-align: 1px;
+}
+.msg.out.admin .bubble { background: var(--info-soft); }
+
+@media (max-width: 860px) {
+  .composer { padding: 10px 10px 8px; }
+  .composer-hint { padding-left: 0; text-align: center; }
+}

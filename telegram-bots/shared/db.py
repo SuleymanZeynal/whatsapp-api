@@ -88,6 +88,7 @@ def init_db() -> None:
                 deleted       INTEGER DEFAULT 0,  -- bot sonra sildi (məs: "⏳ Yüklənir..." statusu)
                 edited_ts     TEXT,
                 pending       INTEGER DEFAULT 0,  -- göndərildi, amma Telegram vaxtında təsdiq etmədi
+                by_admin      INTEGER DEFAULT 0,  -- web paneldən admin göndərib
                 UNIQUE (bot, chat_id, message_id)
             )
             """
@@ -95,8 +96,9 @@ def init_db() -> None:
         conn.execute("CREATE INDEX IF NOT EXISTS idx_outgoing_chat ON outgoing(bot, chat_id, ts)")
         # Köhnə bazalara sonradan əlavə olunan sütunlar
         columns = {row[1] for row in conn.execute("PRAGMA table_info(outgoing)")}
-        if "pending" not in columns:
-            conn.execute("ALTER TABLE outgoing ADD COLUMN pending INTEGER DEFAULT 0")
+        for column in ("pending", "by_admin"):
+            if column not in columns:
+                conn.execute(f"ALTER TABLE outgoing ADD COLUMN {column} INTEGER DEFAULT 0")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS errors (
@@ -347,7 +349,7 @@ def _media_fields(msg: dict) -> dict:
     return {"kind": "text"}
 
 
-def log_outgoing(bot_name: str, msg: dict, edited: bool = False) -> None:
+def log_outgoing(bot_name: str, msg: dict, edited: bool = False, by_admin: bool = False) -> None:
     """Botun göndərdiyi (və ya redaktə etdiyi) mesajı yazır. Heç vaxt xəta atmır."""
     try:
         chat_id = (msg.get("chat") or {}).get("id")
@@ -361,6 +363,7 @@ def log_outgoing(bot_name: str, msg: dict, edited: bool = False) -> None:
             "message_id": message_id,
             "text": msg.get("text") or msg.get("caption"),
             "edited_ts": _now() if edited else None,
+            "by_admin": 1 if by_admin else None,  # None: redaktədə əvvəlki dəyər qalsın
             **_media_fields(msg),
         }
         cols = ", ".join(row)
