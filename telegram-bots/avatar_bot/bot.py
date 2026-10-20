@@ -110,10 +110,21 @@ async def _send_avatar(update, context, platform: str, username: str) -> None:
     except Exception as exc:  # noqa: BLE001
         logger.exception("Avatar xətası")
         message = report_error("avatar_bot", update, f"{platform} avatarı (@{username})", exc)
-        await status.edit_text(
-            f"❌ Alınmadı: {message[:200]}\n\n"
-            "İstifadəçi adını və ya linki yoxla. Profil açıq (public) olmalıdır."
+        hint = (
+            "\n\nİstifadəçi adını və ya linki yoxla."
+            if "tapılmadı" in message or "not found" in message.lower() else ""
         )
+        await status.edit_text(f"❌ Alınmadı: {_user_message(exc, message)[:250]}{hint}")
+
+
+def _user_message(exc: Exception, full: str) -> str:
+    """
+    İstifadəçiyə göstəriləcək mətn. Instagram bloku / sessiya problemi admin işidir:
+    istifadəçi qısa mesaj görür, səbəb və həll yolu isə paneldə (Xətalar) yazılır.
+    """
+    if isinstance(exc, (instagram.InstagramBlocked, instagram.LoginRequired)):
+        return "Instagram hazırda bu sorğunu qəbul etmir. Bir az sonra yenidən cəhd et."
+    return full
 
 
 def _ago(when: datetime) -> str:
@@ -177,7 +188,7 @@ async def _send_stories(update, context, username: str) -> None:
     except Exception as exc:  # noqa: BLE001
         logger.exception("Story xətası")
         message = report_error("avatar_bot", update, f"instagram story (@{username})", exc)
-        await status.edit_text(f"❌ Story-lər alınmadı: {message[:200]}")
+        await status.edit_text(f"❌ Story-lər alınmadı: {_user_message(exc, message)[:200]}")
 
 
 async def cmd_story(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

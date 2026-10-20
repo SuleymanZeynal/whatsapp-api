@@ -225,14 +225,58 @@ class LoginExpired(LoginRequired):
         )
 
 
-def _profile(loader, username: str) -> instaloader.Profile:
+class InstagramBlocked(Exception):
+    """Instagram sorğunu giriş səhifəsinə yönləndirdi (302) və ya müvəqqəti blokladı."""
+
+    def __init__(self, logged_in: bool):
+        super().__init__()
+        self.logged_in = logged_in
+
+    def __str__(self):
+        if self.logged_in:
+            return ("Instagram sorğunu məhdudlaşdırdı (302 / rate limit). Bir neçə dəqiqə gözlə; "
+                    "təkrarlanırsa Tənzimləmələr → Instagram hesabı bölməsində yenidən daxil ol.")
+        return ("Instagram anonim sorğunu giriş səhifəsinə yönləndirdi (302 / login required). "
+                "Tənzimləmələr → Instagram hesabı bölməsində hesabı qoş.")
+
+
+def _is_redirect_or_limit(exc: Exception) -> bool:
+    text = str(exc).lower()
+    return any(w in text for w in ("302", "redirect", "login", "401", "429", "please wait", "too many"))
+
+
+def _profile_from_api(loader, username: str) -> instaloader.Profile:
+    """
+    Profili Instagram-ın JSON API-si ilə tapır (web_profile_info).
+    Hesab qoşulubsa həmin sessiya ilə gedir — instaloader-in from_username-i isə profil
+    səhifəsini həmişə anonim açır və Instagram onu tez-tez login-ə yönləndirir (302).
+    """
     try:
-        return instaloader.Profile.from_username(loader.context, username.lstrip("@"))
-    except instaloader.ProfileNotExistsException as exc:
+        data = loader.context.get_json("api/v1/users/web_profile_info/", params={"username": username})
+    except instaloader.QueryReturnedNotFoundException as exc:
         raise ValueError(f"@{username} adlı Instagram hesabı tapılmadı.") from exc
-    except instaloader.LoginRequiredException as exc:
-        forget_session()
-        raise LoginExpired() from exc
+    user = (data.get("data") or {}).get("user")
+    if not user:
+        raise ValueError(f"@{username} adlı Instagram hesabı tapılmadı.")
+    return instaloader.Profile(loader.context, user)
+
+
+def _profile(loader, username: str) -> instaloader.Profile:
+    username = username.strip().lstrip("@").lower()
+    errors = []
+    for lookup in (_profile_from_api, lambda ld, u: instaloader.Profile.from_username(ld.context, u)):
+        try:
+            return lookup(loader, username)
+        except (ValueError, instaloader.ProfileNotExistsException) as exc:
+            raise ValueError(f"@{username} adlı Instagram hesabı tapılmadı.") from exc
+        except instaloader.LoginRequiredException as exc:
+            forget_session()
+            raise LoginExpired() from exc
+        except Exception as exc:  # noqa: BLE001 — növbəti üsulu yoxla
+            errors.append(exc)
+    if all(_is_redirect_or_limit(e) for e in errors):
+        raise InstagramBlocked(loader.context.is_logged_in) from errors[-1]
+    raise errors[-1]
 
 
 def profile_picture(username: str) -> dict:
@@ -264,8 +308,10 @@ def profile_picture(username: str) -> dict:
                 if info and info.get("url"):
                     return {"url": info["url"], "width": info.get("width"),
                             "height": info.get("height"), "hd": True, "expired": False}
-        return {"url": profile.profile_pic_url, "width": None, "height": None,
-                "hd": False, "expired": expired}
+        # Adi versiya: JSON cavabında artıq var, əlavə sorğu lazım deyil
+        node = getattr(profile, "_node", None) or {}
+        url = node.get("profile_pic_url_hd") or profile.profile_pic_url
+        return {"url": url, "width": None, "height": None, "hd": False, "expired": expired}
 
 
 def stories(username: str):

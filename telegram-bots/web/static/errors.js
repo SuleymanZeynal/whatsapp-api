@@ -18,7 +18,12 @@ const HINTS = [
       <a href="/settings#ffmpeg">Tənzimləmələrdə</a> FFmpeg qovluğunun yolunu göstər.`,
   },
   {
-    re: /login required|instagram sessiyası|loginrequired|checkpoint|challenge_required/i,
+    re: /sorğunu məhdudlaşdırdı/i,
+    html: `Instagram bu IP-dən çox sorğu gördüyü üçün müvəqqəti məhdudlaşdırıb. Bir neçə dəqiqə gözlə.
+      Tez-tez təkrarlanırsa, başqa internet bağlantısı yoxla (VPN-i söndür / aç).`,
+  },
+  {
+    re: /login required|instagram sessiyası|loginrequired|checkpoint|challenge_required|302 found when accessing https:\/\/www\.instagram/i,
     html: `Instagram hesabı qoşulmayıb və ya sessiyanın vaxtı bitib.
       <a href="/settings#instagram">Tənzimləmələr → Instagram hesabı</a> bölməsində istifadəçi adı
       və şifrə ilə yenidən daxil ol.`,
