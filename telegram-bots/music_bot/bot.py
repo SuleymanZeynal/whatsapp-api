@@ -29,6 +29,7 @@ from telegram.ext import (
     filters,
 )
 
+from shared.db import make_logger
 from shared.utils import MAX_FILE_SIZE, extract_url, human_size, run_blocking
 
 logging.basicConfig(
@@ -179,6 +180,7 @@ def main() -> None:
         raise RuntimeError("MUSIC_BOT_TOKEN tapılmadı! export MUSIC_BOT_TOKEN=\"...\"")
 
     app = Application.builder().token(BOT_TOKEN).build()
+    app.add_handler(MessageHandler(filters.ALL, make_logger("music_bot")), group=-1)
     app.add_handler(CommandHandler("start", start))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_link))
     logger.info("🎵 Music bot işə düşdü.")

@@ -26,6 +26,7 @@ from telegram.ext import (
     filters,
 )
 
+from shared.db import make_logger
 from shared.utils import run_blocking
 from avatar_bot.extractors import (
     fetch_image,
@@ -123,6 +124,7 @@ def main() -> None:
         raise RuntimeError("AVATAR_BOT_TOKEN tapılmadı! export AVATAR_BOT_TOKEN=\"...\"")
 
     app = Application.builder().token(BOT_TOKEN).build()
+    app.add_handler(MessageHandler(filters.ALL, make_logger("avatar_bot")), group=-1)
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("tiktok", cmd_tiktok))
     app.add_handler(CommandHandler("insta", cmd_insta))

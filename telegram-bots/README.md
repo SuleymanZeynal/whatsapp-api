@@ -7,8 +7,9 @@ Bir layihədə **3 ayrı Telegram botu**:
 | 🎬 **Video bot** | `video_bot/` | YouTube, **TikTok (logosuz)**, Instagram, Twitter/X və 1000+ saytdan video yükləyir |
 | 🖼️ **Avatar bot** | `avatar_bot/` | TikTok və Instagram **profil şəkillərini HD** formatda yükləyir |
 | 🎵 **Music bot** | `music_bot/` | YouTube-dan **MP3** yükləyir — həm tək link, həm də **bütün pleylist** |
+| 📊 **Web panel** | `web/` | Botlara yazılan **bütün mesaj, komanda və linkləri** canlı izləyir |
 
-Ortaq kod `shared/` qovluğundadır.
+Ortaq kod `shared/` qovluğundadır. Bütün mesajlar `bots.db` (SQLite) bazasında saxlanılır.
 
 ---
 
@@ -74,6 +75,30 @@ Video linkini göndər → video gəlir. TikTok logosuz, Instagram dəstəkləni
   (standart limit: 30 mahnı, `MAX_PLAYLIST_ITEMS` ilə dəyişilir)
 
 ---
+
+## 📊 Web Panel (izləmə)
+
+Botlara gələn hər mesaj, komanda və link avtomatik `bots.db`-yə yazılır.
+Paneldən hamısını canlı görə bilərsən.
+
+```bash
+export PANEL_PASSWORD="öz_şifrən"      # giriş şifrəsi (mütləq dəyiş!)
+python -m web.app                      # və ya run_all.py avtomatik işə salır
+```
+
+Brauzerdə aç: **http://localhost:8080** (serverdə: `http://SERVER_IP:8080`)
+
+Panel nə göstərir:
+- 📈 Statistika: ümumi mesaj, bu gün, istifadəçi sayı, bot üzrə bölgü
+- 🕒 Canlı cədvəl (hər 4 saniyədə yenilənir): vaxt, bot, istifadəçi, növ, məzmun
+- 🔎 Filtr: bota görə, növə görə (komanda/link/mesaj), mətn/istifadəçi axtarışı
+- 🔗 Linklər klikləncəkdir
+
+| Dəyişən | Nə üçün |
+|---------|---------|
+| `PANEL_PASSWORD` | Panelə giriş şifrəsi (standart `admin123` — mütləq dəyiş) |
+| `PANEL_PORT` | Panel portu (standart 8080) |
+| `RUN_PANEL=0` | `run_all.py`-da paneli işə salma |
 
 ## 🔒 Əlavə tənzimləmələr (istəyə bağlı)
 

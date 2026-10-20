@@ -5,3 +5,6 @@ __pycache__/
 *.session
 .env
 cookies.txt
+bots.db
+bots.db-wal
+bots.db-shm

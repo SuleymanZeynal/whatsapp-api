@@ -11,6 +11,7 @@ Qeyd: hər bot ayrıca proses kimi işləyir, ona görə biri xəta versə
 digərləri işləməyə davam edir.
 """
 
+import os
 import subprocess
 import sys
 import time
@@ -20,6 +21,10 @@ BOTS = [
     ("🖼️  avatar_bot", "avatar_bot.bot"),
     ("🎵 music_bot", "music_bot.bot"),
 ]
+
+# Web paneli də işə salmaq üçün: export RUN_PANEL=1
+if os.environ.get("RUN_PANEL", "1") != "0":
+    BOTS.append(("📊 web panel", "web.app"))
 
 
 def main() -> None:

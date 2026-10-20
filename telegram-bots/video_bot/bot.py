@@ -24,6 +24,7 @@ from telegram.ext import (
     filters,
 )
 
+from shared.db import make_logger
 from shared.utils import (
     MAX_FILE_SIZE,
     detect_platform,
@@ -137,6 +138,8 @@ def main() -> None:
         raise RuntimeError("VIDEO_BOT_TOKEN tapılmadı! export VIDEO_BOT_TOKEN=\"...\"")
 
     app = Application.builder().token(BOT_TOKEN).build()
+    # Web panel üçün bütün mesajları qeyd et (əsas məntiqdən əvvəl işləyir)
+    app.add_handler(MessageHandler(filters.ALL, make_logger("video_bot")), group=-1)
     app.add_handler(CommandHandler("start", start))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_link))
     logger.info("🎬 Video bot işə düşdü.")
