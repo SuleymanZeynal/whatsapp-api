@@ -64,12 +64,16 @@ class CurlCffiAdapter(BaseAdapter):
         super().__init__()
         self.impersonate = impersonate
         self._local = threading.local()
+        self._lock = threading.Lock()
+        self._sessions = []  # bu adapterin açdığı bütün curl sessiyaları (bağlamaq üçün)
 
     def _session(self):
         session = getattr(self._local, "session", None)
         if session is None:
             session = curl_requests.Session(impersonate=self.impersonate)
             self._local.session = session
+            with self._lock:
+                self._sessions.append(session)
         return session
 
     def send(self, request, stream=False, timeout=None, verify=True, cert=None, proxies=None):
@@ -120,23 +124,29 @@ class CurlCffiAdapter(BaseAdapter):
         return resp
 
     def close(self):
-        session = getattr(self._local, "session", None)
-        if session is not None:
-            session.close()
+        # Yalnız bu adapterin öz sessiyaları bağlanır; sonra yenidən istifadə olunsa
+        # (instaloader bunu edə bilir) yeni sessiya açılacaq
+        with self._lock:
+            sessions, self._sessions = self._sessions, []
+        self._local = threading.local()
+        for session in sessions:
+            try:
+                session.close()
+            except Exception:  # noqa: BLE001
+                pass
 
 
 class _RequestsWithBrowserTLS:
     """`requests` modulunun yerinə: yeni Session-lar HTTPS-i brauzer kimi göndərir."""
-
-    def __init__(self, adapter: CurlCffiAdapter):
-        self._adapter = adapter
 
     def __getattr__(self, name):
         return getattr(requests, name)
 
     def Session(self):  # noqa: N802 — requests.Session ilə eyni ad
         session = requests.Session()
-        session.mount("https://", self._adapter)
+        # Hər sessiyaya ayrıca adapter: instaloader müvəqqəti (anonim) sessiyanı bağlayanda
+        # digər sessiyaların bağlantısı bağlanmasın ("Session is closed" xətası)
+        session.mount("https://", CurlCffiAdapter())
         return session
 
 
@@ -151,6 +161,6 @@ def install_for_instaloader() -> bool:
         return False
     import instaloader.instaloadercontext as ic
 
-    ic.requests = _RequestsWithBrowserTLS(CurlCffiAdapter())
+    ic.requests = _RequestsWithBrowserTLS()
     _installed["done"] = True
     return True
