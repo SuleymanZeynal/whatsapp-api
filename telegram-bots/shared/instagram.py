@@ -134,13 +134,20 @@ def profile_picture(username: str) -> dict:
             loader, expired = _new_loader(), True
         profile = _profile(loader, username)
         if loader.context.is_logged_in:
-            try:
-                # i.instagram.com API-dən gələn ən böyük versiya
-                info = profile._iphone_struct["hd_profile_pic_url_info"]  # noqa: SLF001
-                return {"url": info["url"], "width": info.get("width"),
-                        "height": info.get("height"), "hd": True, "expired": False}
-            except Exception:  # noqa: BLE001 — aşağıdakı adi versiyaya keç
-                pass
+            # Instagram 2026-cı ilin mayında HD sahəsinin yerini dəyişdi: əvvəlcə GraphQL
+            # profil cavabına, sonra köhnə i.instagram.com API-yə baxırıq
+            # (instaloader issue #2697, PR #2776).
+            for source in (
+                lambda: profile._metadata("hd_profile_pic_url_info"),  # noqa: SLF001
+                lambda: profile._iphone_struct["hd_profile_pic_url_info"],  # noqa: SLF001
+            ):
+                try:
+                    info = source()
+                except Exception:  # noqa: BLE001 — növbəti mənbəni yoxla
+                    continue
+                if info and info.get("url"):
+                    return {"url": info["url"], "width": info.get("width"),
+                            "height": info.get("height"), "hd": True, "expired": False}
         return {"url": profile.profile_pic_url, "width": None, "height": None,
                 "hd": False, "expired": expired}
 
