@@ -1,10 +1,11 @@
 """
-Hər 3 botu eyni anda işə salır (bir platforma kimi).
+Bütün botları eyni anda işə salır (bir platforma kimi).
 
 İşə salmaq:
     export VIDEO_BOT_TOKEN="..."
     export AVATAR_BOT_TOKEN="..."
     export MUSIC_BOT_TOKEN="..."
+    export SAFETY_BOT_TOKEN="..."
     python run_all.py
 
 Qeyd: hər bot ayrıca proses kimi işləyir, ona görə biri xəta versə
@@ -20,6 +21,7 @@ BOTS = [
     ("🎬 video_bot", "video_bot.bot"),
     ("🖼️  avatar_bot", "avatar_bot.bot"),
     ("🎵 music_bot", "music_bot.bot"),
+    ("🛡  safety_bot", "safety_bot.bot"),
 ]
 
 # Web paneli də işə salmaq üçün: export RUN_PANEL=1

@@ -1,12 +1,13 @@
 # 🤖 Telegram Botlar Platforması
 
-Bir layihədə **3 ayrı Telegram botu**:
+Bir layihədə **4 ayrı Telegram botu**:
 
 | Bot | Qovluq | İş |
 |-----|--------|-----|
 | 🎬 **Video bot** | `video_bot/` | YouTube, **TikTok (logosuz)**, Instagram, Twitter/X və 1000+ saytdan video yükləyir |
 | 🖼️ **Avatar bot** | `avatar_bot/` | TikTok/Instagram **profil şəkli Full HD** + Instagram **story-lərinə anonim baxış** |
 | 🎵 **Music bot** | `music_bot/` | YouTube-dan **MP3** yükləyir — həm tək link, həm də **bütün pleylist** |
+| 🛡 **Safety bot** (Evə çatdım) | `safety_bot/` | Yola çıxanı izləyir — vaxtında çatmasa, cavab verməsə və ya SOS bassa **yaxınlarına son lokasiyası ilə xəbər verir** |
 | 📊 **Web panel** | `web/` | Botlara yazılan **bütün mesaj, komanda və linkləri** canlı izləyir |
 
 Ortaq kod `shared/` qovluğundadır. Bütün mesajlar `bots.db` (SQLite) bazasında saxlanılır.
@@ -31,9 +32,9 @@ cd telegram-bots
 pip install -r requirements.txt
 ```
 
-## 3️⃣ 3 bot token-i al
+## 3️⃣ Bot token-lərini al
 
-[@BotFather](https://t.me/BotFather)-da `/newbot` ilə **3 ayrı bot** yarat
+[@BotFather](https://t.me/BotFather)-da `/newbot` ilə **hər bot üçün ayrı bot** yarat
 (hər biri üçün ayrı token alacaqsan).
 
 ## 4️⃣ İşə sal
@@ -57,8 +58,9 @@ python -m web.app
 export VIDEO_BOT_TOKEN="video_botun_tokeni"
 export AVATAR_BOT_TOKEN="avatar_botun_tokeni"
 export MUSIC_BOT_TOKEN="music_botun_tokeni"
+export SAFETY_BOT_TOKEN="safety_botun_tokeni"
 
-python run_all.py          # 3 bot + panel birlikdə
+python run_all.py          # bütün botlar + panel birlikdə
 ```
 Windows PowerShell: `$env:VIDEO_BOT_TOKEN="..."`
 
@@ -67,6 +69,7 @@ Windows PowerShell: `$env:VIDEO_BOT_TOKEN="..."`
 python -m video_bot.bot
 python -m avatar_bot.bot
 python -m music_bot.bot
+python -m safety_bot.bot
 ```
 
 > ⚠️ Bir metodu seç: ya paneldən başlat, ya da `run_all.py` ilə — ikisini
@@ -126,6 +129,48 @@ story - Instagram story-ləri (anonim): /story ad
 - **Pleylist:** pleylist linkini göndər → mahnılar **bir-bir** yüklənib göndərilir
   (standart limit: 30 mahnı, `MAX_PLAYLIST_ITEMS` ilə dəyişilir)
 
+### 🛡 Safety bot — «Evə çatdım»
+Gecə evə qayıdanda, taksiyə minəndə, tək yola çıxanda yaxınların rahat olsun deyə.
+
+1. **👥 Kontaktlar → ➕ Kontakt əlavə et** — bot dəvət linki verir, onu anana / dostuna göndər.
+   O, linki açıb **«Qəbul edirəm»** basır (Telegram botu yalnız onu başlatmış adama yaza bilir,
+   ona görə kontaktlar linklə qoşulur). Ən çox 5 kontakt.
+2. **🚶 Yola çıxıram** — nə qədər vaxta çatacağını seç (10 dəq … 2 saat, və ya yaz: `25`, `1.5 saat`)
+   və **canlı lokasiyanı paylaş** (📎 → Lokasiya → Canlı lokasiya).
+3. Çatanda **✅ Çatdım** bas.
+
+Nə vaxt həyəcan verilir:
+- ⏰ **Vaxt bitdi** → bot əvvəl səndən soruşur («Çatdım / +10 dəq / Kömək»). Seçdiyin gözləmə
+  müddətində (standart 5 dəq) cavab verməsən, kontaktlarına **son lokasiyanla** birlikdə yazır.
+- 🧍 **15 dəqiqə tərpənmirsən** (və ya canlı lokasiya dayanıb) → yenə əvvəl səndən soruşur.
+- 🆘 **SOS** → dərhal.
+- 🤫 **Gizli SOS sözü** (⚙️ Tənzimləmələr) — məs: «çörək aldım». Bu sözü bota yazsan, bot adi
+  cavab verir («✅ Yaxşı, qeyd etdim»), amma kontaktlarına **gizlicə** həyəcan göndərir.
+  Yanındakı adam heç nə başa düşmür. Söz yazılanda bot mesajı dərhal silir.
+
+Həyəcan zamanı kontaktlar 2 dəqiqədən bir yeni lokasiyanı alır, **📍 Son lokasiya** düyməsi ilə
+istədikləri vaxt baxa bilir, **✅ Əlaqə saxladım** ilə həyəcanı dayandırır. Sən «✅ Mən yaxşıyam»
+basanda hamıya «təhlükəsizdir» yazılır.
+
+Əlavə: **🏠 Ev** təyin etsən, evə çatanda səfər özü bitir; **🔔 Bildiriş** açsan, yola çıxanda
+və çatanda kontaktlara səssiz xəbər gedir.
+
+Məxfilik: kontaktlar səni **yalnız həyəcan zamanı** görür. Koordinatlar yalnız səfər davam
+edərkən saxlanılır, səfər bitən kimi silinir; web panelə koordinat yazılmır (sadəcə «📍 Lokasiya»).
+
+> ⚠️ Bot təcili yardım xidməti deyil və telefonda internet olmasa işləmir. Real təhlükədə **112**-yə zəng et.
+> Bot vaxtı Azərbaycan saatı ilə göstərir (`SAFETY_TZ_OFFSET=4`).
+
+BotFather üçün komandalar (`/setcommands`) — bot onları özü də qurur:
+```
+yol - 🚶 Yola çıxıram
+catdim - ✅ Çatdım
+sos - 🆘 Təcili kömək
+kontaktlar - 👥 Kontaktlar
+ayarlar - ⚙️ Tənzimləmələr
+komek - ℹ️ Necə işləyir
+```
+
 ---
 
 ## 📊 Web Panel (izləmə)
@@ -158,7 +203,7 @@ Brauzerdə aç: **http://localhost:8080** (serverdə: `http://SERVER_IP:8080`)
 - 🕒 Canlı cədvəl (hər 4 saniyədə yenilənir), ilk 50 sətir + "Daha çox göstər"
 - 🔎 Filtr: bota görə, növə görə (komanda/link/mesaj), mətn/istifadəçi axtarışı
 - 🚫 **Bloklama**: istifadəçini blokla/aç. Bloklanan şəxsin mesajları yenə qeyd
-  olunur, amma **bot ona cavab vermir**. Blok bütün 3 bota təsir edir.
+  olunur, amma **bot ona cavab vermir**. Blok bütün botlara təsir edir.
 - 💬 **Söhbətlər** səhifəsi: hər istifadəçi ilə botun yazışması — istifadəçinin yazdıqları
   və botun ona göndərdiyi **mesajlar, video, mp3, HD şəkil və story-lər** (paneldə izlə/dinlə/yüklə).
   İcmal cədvəlində istifadəçinin adına klikləyəndə onun söhbəti açılır.

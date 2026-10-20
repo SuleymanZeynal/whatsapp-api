@@ -14,7 +14,7 @@
   <article class="card bot-card" data-bot="{{ b.key }}">
     <div>
       <div class="bot-card-head">
-        <span class="bot-icon lg {{ b.icon }}"><svg class="i"><use href="#i-{{ b.icon }}"/></svg></span>
+        <span class="bot-icon lg {{ b.cls or b.icon }}"><svg class="i"><use href="#i-{{ b.icon }}"/></svg></span>
         <h2 class="grow">{{ b.label }} bot</h2>
         <span class="status" data-status>…</span>
       </div>

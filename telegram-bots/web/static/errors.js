@@ -4,6 +4,7 @@ const BOTS = {
   video_bot: { label: "Video", cls: "video", icon: "video" },
   avatar_bot: { label: "Avatar", cls: "avatar", icon: "avatar" },
   music_bot: { label: "Music", cls: "music", icon: "music" },
+  safety_bot: { label: "Safety", cls: "safety", icon: "shield" },
 };
 const PAGE = 50;
 const state = { bot: "", level: "", limit: PAGE };
@@ -11,6 +12,12 @@ let listKey = null;
 
 /* Tanınan xətalar üçün həll təklifləri (ilk uyğun gələn göstərilir). */
 const HINTS = [
+  {
+    re: /Həyəcan \(/i,
+    html: `«Evə çatdım» botunun həyəcanı bəzi kontaktlara çatmadı — adətən kontakt botu bloklayıb və ya
+      söhbəti silib. Həmin adam botu yenidən açıb <code>/start</code> basmalıdır; lazım olsa istifadəçi
+      ona yeni dəvət linki göndərsin (👥 Kontaktlar → ➕).`,
+  },
   {
     re: /ffmpeg|ffprobe/i,
     html: `FFmpeg quraşdırılmayıb. Windows-da terminalda <code>winget install Gyan.FFmpeg</code> yaz,

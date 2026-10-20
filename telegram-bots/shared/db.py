@@ -1,6 +1,6 @@
 """
 Bütün botlara gələn mesajları qeyd edən sadə SQLite bazası.
-3 bot + web panel eyni bazanı paylaşır.
+Bütün botlar + web panel eyni bazanı paylaşır.
 """
 
 import os
@@ -197,6 +197,9 @@ def log_message(bot_name: str, message) -> None:
     try:
         user = getattr(message, "from_user", None)
         text = getattr(message, "text", "") or ""
+        location = getattr(message, "location", None)
+        if not text and location:  # koordinatlar panelə yazılmır (məxfilik)
+            text = "📍 Canlı lokasiya" if getattr(location, "live_period", None) else "📍 Lokasiya"
         kind, platform = _classify(text)
         with _connect() as conn:
             conn.execute(
@@ -361,7 +364,7 @@ def log_outgoing(bot_name: str, msg: dict, edited: bool = False, by_admin: bool 
             "bot": bot_name,
             "chat_id": chat_id,
             "message_id": message_id,
-            "text": msg.get("text") or msg.get("caption"),
+            "text": msg.get("text") or msg.get("caption") or ("📍 Lokasiya" if msg.get("location") else None),
             "edited_ts": _now() if edited else None,
             "by_admin": 1 if by_admin else None,  # None: redaktədə əvvəlki dəyər qalsın
             **_media_fields(msg),

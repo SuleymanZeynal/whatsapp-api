@@ -28,7 +28,7 @@ UPLOAD_TIMEOUT_TEXT = (
 
 _SEND = {
     "sendMessage", "sendPhoto", "sendVideo", "sendAudio", "sendDocument", "sendVoice",
-    "sendAnimation", "sendVideoNote", "sendSticker", "sendMediaGroup",
+    "sendAnimation", "sendVideoNote", "sendSticker", "sendMediaGroup", "sendLocation",
 }
 _EDIT = {"editMessageText", "editMessageCaption", "editMessageMedia"}
 

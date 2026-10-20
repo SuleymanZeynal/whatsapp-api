@@ -34,6 +34,8 @@
   --avatar-soft: #f5edfd;
   --music: #0d9488;
   --music-soft: #e6f6f4;
+  --safety: #d97706;
+  --safety-soft: #fdf3e2;
 
   --shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 6px 20px rgba(15, 23, 42, .05);
   --shadow-lg: 0 20px 60px rgba(15, 23, 42, .18);
@@ -72,6 +74,8 @@
     --avatar-soft: rgba(192, 132, 252, .12);
     --music: #2dd4bf;
     --music-soft: rgba(45, 212, 191, .12);
+  --safety: #fbbf24;
+  --safety-soft: rgba(251, 191, 36, .12);
     --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .2);
     --shadow-lg: 0 24px 70px rgba(0, 0, 0, .55);
     color-scheme: dark;
@@ -106,6 +110,8 @@
   --avatar-soft: rgba(192, 132, 252, .12);
   --music: #2dd4bf;
   --music-soft: rgba(45, 212, 191, .12);
+  --safety: #fbbf24;
+  --safety-soft: rgba(251, 191, 36, .12);
   --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .2);
   --shadow-lg: 0 24px 70px rgba(0, 0, 0, .55);
   color-scheme: dark;
@@ -429,6 +435,7 @@ code {
 .bd-fill.video { background: var(--video); }
 .bd-fill.avatar { background: var(--avatar); }
 .bd-fill.music { background: var(--music); }
+.bd-fill.safety { background: var(--safety); }
 
 .bot-icon {
   display: grid;
@@ -443,6 +450,7 @@ code {
 .bot-icon.video { background: var(--video-soft); color: var(--video); }
 .bot-icon.avatar { background: var(--avatar-soft); color: var(--avatar); }
 .bot-icon.music { background: var(--music-soft); color: var(--music); }
+.bot-icon.safety { background: var(--safety-soft); color: var(--safety); }
 
 /* ---------- filtrlər ---------- */
 .filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -560,6 +568,7 @@ code {
 .pill.video { background: var(--video-soft); color: var(--video); }
 .pill.avatar { background: var(--avatar-soft); color: var(--avatar); }
 .pill.music { background: var(--music-soft); color: var(--music); }
+.pill.safety { background: var(--safety-soft); color: var(--safety); }
 .pill.kind-command { background: var(--accent-soft); color: var(--accent-text); }
 .pill.kind-link { background: var(--info-soft); color: var(--info); }
 .pill.kind-message { background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }

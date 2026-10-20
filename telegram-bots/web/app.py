@@ -89,6 +89,14 @@ BOTS = [
         "desc": "YouTube → MP3, tək mahnı və bütün pleylist",
         "env": ("MUSIC_BOT_TOKEN",),
     },
+    {
+        "key": "safety_bot",
+        "label": "Safety",
+        "icon": "shield",
+        "cls": "safety",
+        "desc": "«Evə çatdım»: yola çıxanı izləyir, çatmasa yaxınlarına xəbər verir",
+        "env": ("SAFETY_BOT_TOKEN",),
+    },
 ]
 BOT_KEYS = [b["key"] for b in BOTS]
 
