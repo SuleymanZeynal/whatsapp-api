@@ -43,6 +43,54 @@ def init_db() -> None:
         )
         conn.execute("CREATE INDEX IF NOT EXISTS idx_events_ts ON events(ts)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_events_bot ON events(bot)")
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS blocked_users (
+                user_id  INTEGER PRIMARY KEY,
+                username TEXT,
+                ts       TEXT
+            )
+            """
+        )
+
+
+def block_user(user_id: int, username: str = None) -> None:
+    """İstifadəçini bloklayır (bütün botlarda)."""
+    with _connect() as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO blocked_users (user_id, username, ts) VALUES (?,?,?)",
+            (user_id, username, datetime.now(timezone.utc).isoformat(timespec="seconds")),
+        )
+
+
+def unblock_user(user_id: int) -> None:
+    """İstifadəçinin blokunu açır."""
+    with _connect() as conn:
+        conn.execute("DELETE FROM blocked_users WHERE user_id = ?", (user_id,))
+
+
+def is_blocked(user_id: int) -> bool:
+    """İstifadəçi bloklanıbmı?"""
+    if user_id is None:
+        return False
+    try:
+        with _connect() as conn:
+            row = conn.execute(
+                "SELECT 1 FROM blocked_users WHERE user_id = ?", (user_id,)
+            ).fetchone()
+            return row is not None
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def blocked_ids() -> set:
+    """Bütün bloklanmış istifadəçi ID-lərini qaytarır."""
+    try:
+        with _connect() as conn:
+            rows = conn.execute("SELECT user_id FROM blocked_users").fetchall()
+            return {r[0] for r in rows}
+    except Exception:  # noqa: BLE001
+        return set()
 
 
 def _classify(text: str):
@@ -96,7 +144,21 @@ def make_logger(bot_name: str):
     init_db()
 
     async def _logger(update, context):  # noqa: ANN001
-        if getattr(update, "message", None):
-            log_message(bot_name, update.message)
+        from telegram.ext import ApplicationHandlerStop
+
+        message = getattr(update, "message", None)
+        if not message:
+            return
+        log_message(bot_name, message)
+
+        # Bloklanmış istifadəçini dayandır: mesaj qeyd olundu, amma bot cavab verməsin
+        user = getattr(message, "from_user", None)
+        uid = getattr(user, "id", None)
+        if uid is not None and is_blocked(uid):
+            try:
+                await message.reply_text("🚫 Siz bu botda bloklanmısınız.")
+            except Exception:  # noqa: BLE001
+                pass
+            raise ApplicationHandlerStop  # sonrakı handler-lər işləməsin
 
     return _logger

@@ -90,9 +90,13 @@ Brauzerdə aç: **http://localhost:8080** (serverdə: `http://SERVER_IP:8080`)
 
 Panel nə göstərir:
 - 📈 Statistika: ümumi mesaj, bu gün, istifadəçi sayı, bot üzrə bölgü
+- 📊 **Qrafik**: son 14 günün gündəlik mesaj sayı diaqramı
 - 🕒 Canlı cədvəl (hər 4 saniyədə yenilənir): vaxt, bot, istifadəçi, növ, məzmun
 - 🔎 Filtr: bota görə, növə görə (komanda/link/mesaj), mətn/istifadəçi axtarışı
 - 🔗 Linklər klikləncəkdir
+- 🚫 **Bloklama**: hər sətirdəki düymə ilə istifadəçini blokla/aç.
+  Bloklanan şəxsin mesajları yenə qeyd olunur, amma **bot ona cavab vermir**
+  (spam edəni dayandırmaq üçün). Blok bütün 3 bota təsir edir.
 
 | Dəyişən | Nə üçün |
 |---------|---------|

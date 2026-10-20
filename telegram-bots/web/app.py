@@ -28,7 +28,13 @@ from flask import (
     url_for,
 )
 
-from shared.db import DB_PATH, init_db
+from shared.db import (
+    DB_PATH,
+    block_user,
+    blocked_ids,
+    init_db,
+    unblock_user,
+)
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("PANEL_SECRET") or secrets.token_hex(16)
@@ -150,6 +156,23 @@ DASHBOARD_HTML = """
   .user b{color:var(--text);} .user span{color:var(--muted);font-size:12px;}
   .time{color:var(--muted);white-space:nowrap;font-size:12.5px;}
   .empty{text-align:center;color:var(--muted);padding:40px;}
+  /* qrafik */
+  .chart{background:var(--card);border-radius:12px;padding:16px 18px;margin-bottom:18px;}
+  .chart h3{margin:0 0 14px;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;}
+  .bars{display:flex;align-items:flex-end;gap:6px;height:130px;}
+  .bar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;}
+  .bar .fill{width:100%;background:linear-gradient(180deg,#3b82f6,#1d4ed8);border-radius:5px 5px 0 0;
+       min-height:3px;transition:height .4s;position:relative;}
+  .bar .fill:hover{background:linear-gradient(180deg,#60a5fa,#2563eb);}
+  .bar .val{font-size:11px;color:var(--text);margin-bottom:3px;}
+  .bar .day{font-size:10px;color:var(--muted);margin-top:5px;white-space:nowrap;}
+  /* bloklama düymələri */
+  .btn{border:0;border-radius:7px;padding:5px 11px;font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap;}
+  .btn-block{background:#ef444422;color:#fca5a5;} .btn-block:hover{background:#ef444440;}
+  .btn-unblock{background:#22c55e22;color:#86efac;} .btn-unblock:hover{background:#22c55e40;}
+  tr.blocked{opacity:.55;}
+  .tag-blocked{display:inline-block;background:#ef444433;color:#fca5a5;font-size:11px;
+       padding:1px 7px;border-radius:999px;margin-left:6px;}
   .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#22c55e;margin-right:6px;
        animation:pulse 1.5s infinite;}
   @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
@@ -161,6 +184,10 @@ DASHBOARD_HTML = """
   </header>
   <div class="wrap">
     <div class="stats" id="stats"></div>
+    <div class="chart">
+      <h3>📈 Son 14 günün mesaj sayı</h3>
+      <div class="bars" id="chart"></div>
+    </div>
     <div class="controls">
       <select id="f-bot">
         <option value="">Bütün botlar</option>
@@ -177,8 +204,8 @@ DASHBOARD_HTML = """
       <input type="text" id="f-q" placeholder="Axtar (mətn, istifadəçi)...">
     </div>
     <table>
-      <thead><tr><th>Vaxt</th><th>Bot</th><th>İstifadəçi</th><th>Növ</th><th>Məzmun</th></tr></thead>
-      <tbody id="rows"><tr><td colspan="5" class="empty">Yüklənir...</td></tr></tbody>
+      <thead><tr><th>Vaxt</th><th>Bot</th><th>İstifadəçi</th><th>Növ</th><th>Məzmun</th><th>Əməliyyat</th></tr></thead>
+      <tbody id="rows"><tr><td colspan="6" class="empty">Yüklənir...</td></tr></tbody>
     </table>
   </div>
 <script>
@@ -210,20 +237,52 @@ async function load(){
     <div class="stat"><div class="n">${s.avatar_bot||0}</div><div class="l">🖼️ Avatar</div></div>
     <div class="stat"><div class="n">${s.music_bot||0}</div><div class="l">🎵 Music</div></div>`;
 
+  // qrafik (CSS bar chart)
+  const ch=document.getElementById('chart');
+  const max=Math.max(1, ...data.daily.map(d=>d.count));
+  ch.innerHTML = data.daily.map(d=>{
+    const h=Math.round(d.count/max*100);
+    const dd=(d.day||'').slice(5); // AA-GG
+    return `<div class="bar" title="${esc(d.day)}: ${d.count}">
+      <div class="val">${d.count}</div>
+      <div class="fill" style="height:${h}%"></div>
+      <div class="day">${esc(dd)}</div></div>`;
+  }).join('') || '<div class="empty" style="padding:10px">məlumat yoxdur</div>';
+
   // rows
   const tb=document.getElementById('rows');
-  if(!data.events.length){ tb.innerHTML='<tr><td colspan="5" class="empty">Hələ heç nə yoxdur</td></tr>'; return; }
+  if(!data.events.length){ tb.innerHTML='<tr><td colspan="6" class="empty">Hələ heç nə yoxdur</td></tr>'; return; }
   tb.innerHTML = data.events.map(e=>{
     const user = e.username ? ('@'+esc(e.username)) : (esc(e.first_name)||'—');
     const plat = e.platform ? `<div class="plat">${esc(e.platform)}</div>` : '';
-    return `<tr>
+    const uid = e.user_id;
+    const tag = e.blocked ? '<span class="tag-blocked">bloklu</span>' : '';
+    let btn = '—';
+    if(uid){
+      btn = e.blocked
+        ? `<button class="btn btn-unblock" onclick="unblockUser(${uid})">Bloku aç</button>`
+        : `<button class="btn btn-block" onclick="blockUser(${uid},'${esc(e.username||'')}')">🚫 Blokla</button>`;
+    }
+    return `<tr class="${e.blocked?'blocked':''}">
       <td class="time">${fmtTime(e.ts)}</td>
       <td>${BOT_LABELS[e.bot]||esc(e.bot)}</td>
-      <td class="user"><b>${user}</b><br><span>ID: ${e.user_id||'—'}</span></td>
+      <td class="user"><b>${user}</b>${tag}<br><span>ID: ${uid||'—'}</span></td>
       <td><span class="badge b-${esc(e.kind)}">${esc(e.kind)}</span></td>
       <td class="txt">${linkify(e.text)}${plat}</td>
+      <td>${btn}</td>
     </tr>`;
   }).join('');
+}
+async function blockUser(uid, username){
+  if(!confirm('Bu istifadəçini bloklamaq istəyirsən? ID: '+uid)) return;
+  const fd=new FormData(); fd.append('user_id',uid); fd.append('username',username||'');
+  await fetch('/api/block',{method:'POST',body:fd});
+  load();
+}
+async function unblockUser(uid){
+  const fd=new FormData(); fd.append('user_id',uid);
+  await fetch('/api/unblock',{method:'POST',body:fd});
+  load();
 }
 document.getElementById('f-bot').onchange=load;
 document.getElementById('f-kind').onchange=load;
@@ -282,7 +341,40 @@ def api_events():
                 "SELECT COUNT(*) FROM events WHERE bot = ?", (b,)
             ).fetchone()[0]
 
-    return jsonify({"events": events, "stats": stats})
+        # son 14 günün gündəlik mesaj sayı (qrafik üçün)
+        daily_rows = conn.execute(
+            "SELECT substr(ts,1,10) AS day, COUNT(*) AS c FROM events "
+            "GROUP BY day ORDER BY day DESC LIMIT 14"
+        ).fetchall()
+        daily = [{"day": r["day"], "count": r["c"]} for r in reversed(daily_rows)]
+
+    # hər mesajı blok statusu ilə işarələ
+    blocked = blocked_ids()
+    for e in events:
+        e["blocked"] = e.get("user_id") in blocked
+
+    return jsonify({"events": events, "stats": stats, "daily": daily})
+
+
+@app.route("/api/block", methods=["POST"])
+@login_required
+def api_block():
+    uid = request.form.get("user_id", type=int)
+    username = request.form.get("username") or None
+    if uid is None:
+        return jsonify({"ok": False, "error": "user_id yoxdur"}), 400
+    block_user(uid, username)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/unblock", methods=["POST"])
+@login_required
+def api_unblock():
+    uid = request.form.get("user_id", type=int)
+    if uid is None:
+        return jsonify({"ok": False, "error": "user_id yoxdur"}), 400
+    unblock_user(uid)
+    return jsonify({"ok": True})
 
 
 def main() -> None:
