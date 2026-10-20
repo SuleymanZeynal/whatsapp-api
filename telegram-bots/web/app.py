@@ -16,6 +16,8 @@ Xüsusiyyətlər:
 import os
 import secrets
 import sqlite3
+import subprocess
+import sys
 from functools import wraps
 
 from flask import (
@@ -32,7 +34,9 @@ from shared.db import (
     DB_PATH,
     block_user,
     blocked_ids,
+    get_config,
     init_db,
+    set_config,
     unblock_user,
 )
 
@@ -48,6 +52,62 @@ BOT_LABELS = {
     "avatar_bot": "🖼️ Avatar",
     "music_bot": "🎵 Music",
 }
+
+# Bot adı -> işə salınacaq modul
+BOT_MODULES = {
+    "video_bot": "video_bot.bot",
+    "avatar_bot": "avatar_bot.bot",
+    "music_bot": "music_bot.bot",
+}
+# Bot adı -> token-in bazada saxlanan açarı
+TOKEN_KEYS = {
+    "video_bot": "video_bot_token",
+    "avatar_bot": "avatar_bot_token",
+    "music_bot": "music_bot_token",
+}
+
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# Paneldən başladılan bot proseslərini saxlayır
+_PROCS: dict = {}
+
+
+def start_bot(name: str) -> bool:
+    """Botu ayrıca proses kimi işə salır. Uğurlu olduqda True."""
+    if name not in BOT_MODULES:
+        return False
+    if bot_running(name):
+        return True  # artıq işləyir
+    _PROCS[name] = subprocess.Popen(
+        [sys.executable, "-m", BOT_MODULES[name]], cwd=_PROJECT_ROOT
+    )
+    return True
+
+
+def stop_bot(name: str) -> None:
+    """Botu dayandırır."""
+    proc = _PROCS.get(name)
+    if proc and proc.poll() is None:
+        proc.terminate()
+
+
+def bot_running(name: str) -> bool:
+    """Bot işləyir mi? (bu panelin başlatdığı proses)"""
+    proc = _PROCS.get(name)
+    return bool(proc and proc.poll() is None)
+
+
+def token_set(name: str) -> bool:
+    """Həmin bot üçün token var mı (env və ya bazada)?"""
+    env_names = {
+        "video_bot": ("VIDEO_BOT_TOKEN", "BOT_TOKEN"),
+        "avatar_bot": ("AVATAR_BOT_TOKEN",),
+        "music_bot": ("MUSIC_BOT_TOKEN",),
+    }
+    for env in env_names.get(name, ()):
+        if os.environ.get(env):
+            return True
+    return bool(get_config(TOKEN_KEYS[name]))
 
 
 def _db():
@@ -180,6 +240,7 @@ DASHBOARD_HTML = """
   <header>
     <h1>🤖 Bot İzləmə Paneli</h1>
     <div><span class="dot"></span><span style="color:var(--muted);font-size:13px">canlı</span>
+      &nbsp;·&nbsp; <a href="/settings">⚙️ Tənzimləmələr</a>
       &nbsp;·&nbsp; <a href="/logout">Çıxış</a></div>
   </header>
   <div class="wrap">
@@ -300,6 +361,122 @@ def dashboard():
     return render_template_string(DASHBOARD_HTML)
 
 
+SETTINGS_HTML = """
+<!doctype html><html lang="az"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tənzimləmələr — Bot Panel</title>
+<style>
+  :root{--bg:#0f1420;--card:#1a2234;--accent:#3b82f6;--text:#e5e9f0;--muted:#8b95a7;--line:#2a3450;}
+  *{box-sizing:border-box;}
+  body{margin:0;font-family:system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);}
+  header{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;
+         border-bottom:1px solid var(--line);}
+  header h1{font-size:18px;margin:0;} header a{color:var(--muted);text-decoration:none;font-size:14px;}
+  .wrap{padding:18px 20px;max-width:720px;margin:0 auto;}
+  .card{background:var(--card);border-radius:14px;padding:20px;margin-bottom:18px;}
+  .card h2{margin:0 0 4px;font-size:16px;}
+  .card p{color:var(--muted);font-size:13px;margin:0 0 16px;}
+  label{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px;}
+  input[type=text]{width:100%;padding:11px 12px;border-radius:9px;border:1px solid var(--line);
+       background:#0f1420;color:var(--text);font-size:14px;font-family:monospace;}
+  .hint{font-size:12px;color:var(--muted);margin-top:4px;}
+  button{border:0;border-radius:9px;padding:10px 16px;font-size:14px;font-weight:600;cursor:pointer;}
+  .save{background:var(--accent);color:#fff;margin-top:18px;} .save:hover{background:#2f6fe0;}
+  .botrow{display:flex;align-items:center;justify-content:space-between;padding:12px 0;
+       border-bottom:1px solid var(--line);gap:10px;flex-wrap:wrap;}
+  .botrow:last-child{border-bottom:0;}
+  .st{font-size:12px;padding:3px 10px;border-radius:999px;font-weight:600;}
+  .on{background:#22c55e22;color:#86efac;} .off{background:#4b556333;color:#cbd5e1;}
+  .notok{background:#ef444422;color:#fca5a5;}
+  .acts button{margin-left:6px;font-size:13px;padding:7px 12px;}
+  .b-start{background:#22c55e22;color:#86efac;} .b-stop{background:#ef444422;color:#fca5a5;}
+  .b-restart{background:#3b82f622;color:#93c5fd;}
+  .msg{color:#86efac;font-size:14px;margin-top:10px;min-height:18px;}
+</style></head><body>
+  <header>
+    <h1>⚙️ Tənzimləmələr</h1>
+    <div><a href="/">← Panelə qayıt</a> &nbsp;·&nbsp; <a href="/logout">Çıxış</a></div>
+  </header>
+  <div class="wrap">
+    <div class="card">
+      <h2>🔑 Bot Token-ləri</h2>
+      <p>BotFather-dan aldığın token-ləri bura yaz. Boş qoyulanlar dəyişmir.
+         Saxladıqdan sonra aşağıdan botu başlat.</p>
+      <form id="tokform">
+        <label>🎬 Video bot token</label>
+        <input type="text" name="video_bot" id="t-video" placeholder="123456:ABC...">
+        <div class="hint" id="h-video"></div>
+        <label>🖼️ Avatar bot token</label>
+        <input type="text" name="avatar_bot" id="t-avatar" placeholder="123456:ABC...">
+        <div class="hint" id="h-avatar"></div>
+        <label>🎵 Music bot token</label>
+        <input type="text" name="music_bot" id="t-music" placeholder="123456:ABC...">
+        <div class="hint" id="h-music"></div>
+        <button type="submit" class="save">💾 Saxla</button>
+        <div class="msg" id="savemsg"></div>
+      </form>
+    </div>
+    <div class="card">
+      <h2>🤖 Botların idarəsi</h2>
+      <p>Botları buradan başlat / dayandır / yenidən başlat.</p>
+      <div id="bots"></div>
+    </div>
+  </div>
+<script>
+const LABELS={video_bot:"🎬 Video",avatar_bot:"🖼️ Avatar",music_bot:"🎵 Music"};
+async function loadBots(){
+  const d=await (await fetch('/api/bots')).json();
+  // hintlər
+  for(const n of ['video','avatar','music']){
+    const info=d[n+'_bot'];
+    document.getElementById('h-'+n).textContent =
+      info.token_set ? ('✓ token qeydə alınıb '+(info.token_hint||'')) : '— token yoxdur';
+  }
+  // bot sətirləri
+  const box=document.getElementById('bots');
+  box.innerHTML=Object.keys(LABELS).map(n=>{
+    const info=d[n];
+    let st = !info.token_set ? '<span class="st notok">token yoxdur</span>'
+           : info.running ? '<span class="st on">● işləyir</span>'
+           : '<span class="st off">○ dayanıb</span>';
+    return `<div class="botrow">
+      <div><b>${LABELS[n]}</b> ${st}</div>
+      <div class="acts">
+        <button class="b-start" onclick="botAct('start','${n}')">▶ Başlat</button>
+        <button class="b-stop" onclick="botAct('stop','${n}')">■ Dayandır</button>
+        <button class="b-restart" onclick="botAct('restart','${n}')">↻ Yenidən</button>
+      </div></div>`;
+  }).join('');
+}
+async function botAct(action,name){
+  const fd=new FormData(); fd.append('name',name);
+  const r=await (await fetch('/api/bot/'+action,{method:'POST',body:fd})).json();
+  if(!r.ok) alert(r.error||'xəta');
+  setTimeout(loadBots,500);
+}
+document.getElementById('tokform').onsubmit=async(e)=>{
+  e.preventDefault();
+  const fd=new FormData(e.target);
+  const r=await (await fetch('/api/settings',{method:'POST',body:fd})).json();
+  const m=document.getElementById('savemsg');
+  m.textContent = r.ok ? ('✅ Saxlanıldı. İndi botu başlat.') : '❌ Xəta';
+  e.target.reset();
+  loadBots();
+  setTimeout(()=>m.textContent='',4000);
+};
+loadBots();
+setInterval(loadBots,5000);
+</script>
+</body></html>
+"""
+
+
+@app.route("/settings")
+@login_required
+def settings():
+    return render_template_string(SETTINGS_HTML)
+
+
 @app.route("/api/events")
 @login_required
 def api_events():
@@ -375,6 +552,59 @@ def api_unblock():
         return jsonify({"ok": False, "error": "user_id yoxdur"}), 400
     unblock_user(uid)
     return jsonify({"ok": True})
+
+
+# ---------------------------------------------------------------------------
+# Tənzimləmələr: token saxlama + botları idarə etmə
+# ---------------------------------------------------------------------------
+@app.route("/api/settings", methods=["POST"])
+@login_required
+def api_settings():
+    """Panelə daxil edilən token-ləri bazaya saxlayır."""
+    saved = []
+    for name, key in TOKEN_KEYS.items():
+        value = (request.form.get(name) or "").strip()
+        if value:  # boş qoyulanlar dəyişmir
+            set_config(key, value)
+            saved.append(name)
+    return jsonify({"ok": True, "saved": saved})
+
+
+@app.route("/api/bot/<action>", methods=["POST"])
+@login_required
+def api_bot(action):
+    """Botu başlat / dayandır / yenidən başlat."""
+    name = request.form.get("name")
+    if name not in BOT_MODULES:
+        return jsonify({"ok": False, "error": "naməlum bot"}), 400
+    if action == "start":
+        if not token_set(name):
+            return jsonify({"ok": False, "error": "əvvəlcə token əlavə et"}), 400
+        start_bot(name)
+    elif action == "stop":
+        stop_bot(name)
+    elif action == "restart":
+        stop_bot(name)
+        if token_set(name):
+            start_bot(name)
+    else:
+        return jsonify({"ok": False, "error": "naməlum əməliyyat"}), 400
+    return jsonify({"ok": True, "running": bot_running(name)})
+
+
+@app.route("/api/bots")
+@login_required
+def api_bots():
+    """Hər botun vəziyyəti: token var mı, işləyir mi, token-in son 4 simvolu."""
+    result = {}
+    for name, key in TOKEN_KEYS.items():
+        tok = get_config(key) or ""
+        result[name] = {
+            "running": bot_running(name),
+            "token_set": token_set(name),
+            "token_hint": ("…" + tok[-4:]) if tok else "",
+        }
+    return jsonify(result)
 
 
 def main() -> None:

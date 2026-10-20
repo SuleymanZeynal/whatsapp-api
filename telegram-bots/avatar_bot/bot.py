@@ -26,7 +26,7 @@ from telegram.ext import (
     filters,
 )
 
-from shared.db import make_logger
+from shared.db import get_config, make_logger
 from shared.utils import run_blocking
 from avatar_bot.extractors import (
     fetch_image,
@@ -41,7 +41,9 @@ logging.basicConfig(
 )
 logger = logging.getLogger("avatar_bot")
 
-BOT_TOKEN = os.environ.get("AVATAR_BOT_TOKEN")
+def _token():
+    """Token-i əvvəlcə env dəyişənindən, sonra web panel bazasından götürür."""
+    return os.environ.get("AVATAR_BOT_TOKEN") or get_config("avatar_bot_token")
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -120,10 +122,14 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 
 
 def main() -> None:
-    if not BOT_TOKEN:
-        raise RuntimeError("AVATAR_BOT_TOKEN tapılmadı! export AVATAR_BOT_TOKEN=\"...\"")
+    token = _token()
+    if not token:
+        raise RuntimeError(
+            "Avatar bot token-i tapılmadı! Web paneldən (Tənzimləmələr) əlavə et "
+            "və ya export AVATAR_BOT_TOKEN=\"...\""
+        )
 
-    app = Application.builder().token(BOT_TOKEN).build()
+    app = Application.builder().token(token).build()
     app.add_handler(MessageHandler(filters.ALL, make_logger("avatar_bot")), group=-1)
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("tiktok", cmd_tiktok))

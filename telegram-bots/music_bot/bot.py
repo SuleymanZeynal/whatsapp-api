@@ -29,7 +29,7 @@ from telegram.ext import (
     filters,
 )
 
-from shared.db import make_logger
+from shared.db import get_config, make_logger
 from shared.utils import MAX_FILE_SIZE, extract_url, human_size, run_blocking
 
 logging.basicConfig(
@@ -38,7 +38,10 @@ logging.basicConfig(
 )
 logger = logging.getLogger("music_bot")
 
-BOT_TOKEN = os.environ.get("MUSIC_BOT_TOKEN")
+def _token():
+    """Token-i əvvəlcə env dəyişənindən, sonra web panel bazasından götürür."""
+    return os.environ.get("MUSIC_BOT_TOKEN") or get_config("music_bot_token")
+
 
 # Pleylistdən maksimum neçə mahnı yüklənsin (sui-istifadənin qarşısını alır)
 MAX_PLAYLIST_ITEMS = int(os.environ.get("MAX_PLAYLIST_ITEMS", "30"))
@@ -176,10 +179,14 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 
 
 def main() -> None:
-    if not BOT_TOKEN:
-        raise RuntimeError("MUSIC_BOT_TOKEN tapılmadı! export MUSIC_BOT_TOKEN=\"...\"")
+    token = _token()
+    if not token:
+        raise RuntimeError(
+            "Music bot token-i tapılmadı! Web paneldən (Tənzimləmələr) əlavə et "
+            "və ya export MUSIC_BOT_TOKEN=\"...\""
+        )
 
-    app = Application.builder().token(BOT_TOKEN).build()
+    app = Application.builder().token(token).build()
     app.add_handler(MessageHandler(filters.ALL, make_logger("music_bot")), group=-1)
     app.add_handler(CommandHandler("start", start))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_link))

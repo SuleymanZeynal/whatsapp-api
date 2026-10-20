@@ -24,7 +24,7 @@ from telegram.ext import (
     filters,
 )
 
-from shared.db import make_logger
+from shared.db import get_config, make_logger
 from shared.utils import (
     MAX_FILE_SIZE,
     detect_platform,
@@ -39,8 +39,16 @@ logging.basicConfig(
 )
 logger = logging.getLogger("video_bot")
 
-BOT_TOKEN = os.environ.get("VIDEO_BOT_TOKEN") or os.environ.get("BOT_TOKEN")
 COOKIES_FILE = os.environ.get("COOKIES_FILE")
+
+
+def _token():
+    """Token-i əvvəlcə env dəyişənindən, sonra web panel bazasından götürür."""
+    return (
+        os.environ.get("VIDEO_BOT_TOKEN")
+        or os.environ.get("BOT_TOKEN")
+        or get_config("video_bot_token")
+    )
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -134,10 +142,14 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 
 
 def main() -> None:
-    if not BOT_TOKEN:
-        raise RuntimeError("VIDEO_BOT_TOKEN tapılmadı! export VIDEO_BOT_TOKEN=\"...\"")
+    token = _token()
+    if not token:
+        raise RuntimeError(
+            "Video bot token-i tapılmadı! Web paneldən (Tənzimləmələr) əlavə et "
+            "və ya export VIDEO_BOT_TOKEN=\"...\""
+        )
 
-    app = Application.builder().token(BOT_TOKEN).build()
+    app = Application.builder().token(token).build()
     # Web panel üçün bütün mesajları qeyd et (əsas məntiqdən əvvəl işləyir)
     app.add_handler(MessageHandler(filters.ALL, make_logger("video_bot")), group=-1)
     app.add_handler(CommandHandler("start", start))

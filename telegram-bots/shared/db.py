@@ -52,6 +52,35 @@ def init_db() -> None:
             )
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS config (
+                key   TEXT PRIMARY KEY,
+                value TEXT
+            )
+            """
+        )
+
+
+def set_config(key: str, value: str) -> None:
+    """Tənzimləmə dəyərini saxlayır (məs: bot token-i)."""
+    init_db()
+    with _connect() as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)", (key, value)
+        )
+
+
+def get_config(key: str, default=None):
+    """Tənzimləmə dəyərini qaytarır (yoxdursa default)."""
+    try:
+        with _connect() as conn:
+            row = conn.execute(
+                "SELECT value FROM config WHERE key = ?", (key,)
+            ).fetchone()
+            return row[0] if row and row[0] else default
+    except Exception:  # noqa: BLE001
+        return default
 
 
 def block_user(user_id: int, username: str = None) -> None:

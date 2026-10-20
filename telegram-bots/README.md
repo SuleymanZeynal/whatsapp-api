@@ -31,29 +31,44 @@ pip install -r requirements.txt
 ## 3️⃣ 3 bot token-i al
 
 [@BotFather](https://t.me/BotFather)-da `/newbot` ilə **3 ayrı bot** yarat
-(hər biri üçün ayrı token alacaqsan) və token-ləri ver:
+(hər biri üçün ayrı token alacaqsan).
+
+## 4️⃣ İşə sal
+
+### 🅰️ Ən asan yol — hər şey paneldən (export lazım DEYİL, Windows üçün ideal)
+
+```bash
+python -m web.app
+```
+1. Brauzerdə aç: **http://localhost:8080** (şifrə ilə gir)
+2. Yuxarıdan **⚙️ Tənzimləmələr**-ə keç
+3. 3 token-i yaz → **💾 Saxla**
+4. Aşağıdan hər botu **▶ Başlat** düyməsi ilə işə sal
+
+> Token-lər `bots.db` bazasında saxlanılır, bir dəfə yazmaq kifayətdir.
+> Paneldən botları başlat / dayandır / yenidən başlat edə bilərsən.
+
+### 🅱️ Alternativ — terminaldan (env dəyişənləri ilə)
 
 ```bash
 export VIDEO_BOT_TOKEN="video_botun_tokeni"
 export AVATAR_BOT_TOKEN="avatar_botun_tokeni"
 export MUSIC_BOT_TOKEN="music_botun_tokeni"
+export PANEL_PASSWORD="öz_şifrən"
+
+python run_all.py          # 3 bot + panel birlikdə
 ```
+Windows PowerShell: `$env:VIDEO_BOT_TOKEN="..."`
 
-> Windows (PowerShell): `$env:VIDEO_BOT_TOKEN="..."`
-
-## 4️⃣ İşə sal
-
-**Hamısını birlikdə:**
-```bash
-python run_all.py
-```
-
-**Və ya ayrıca (hər biri öz terminalında):**
+**Ayrıca işə salmaq:**
 ```bash
 python -m video_bot.bot
 python -m avatar_bot.bot
 python -m music_bot.bot
 ```
+
+> ⚠️ Bir metodu seç: ya paneldən başlat, ya da `run_all.py` ilə — ikisini
+> eyni anda işlətmə (eyni bot iki dəfə açılmasın).
 
 ---
 
