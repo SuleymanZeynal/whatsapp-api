@@ -45,6 +45,8 @@ logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
     level=logging.INFO,
 )
+# httpx hər sorğunun URL-ini yazır, URL-də isə bot token-i var — loga düşməsin
+logging.getLogger("httpx").setLevel(logging.WARNING)
 logger = logging.getLogger("avatar_bot")
 
 def _token():
@@ -122,6 +124,8 @@ def _user_message(exc: Exception, full: str) -> str:
     İstifadəçiyə göstəriləcək mətn. Instagram bloku / sessiya problemi admin işidir:
     istifadəçi qısa mesaj görür, səbəb və həll yolu isə paneldə (Xətalar) yazılır.
     """
+    if isinstance(exc, instagram.InstagramBlocked) and exc.kind == "limit":
+        return f"Instagram hazırda çox yüklüdür. Təxminən {exc.minutes} dəqiqə sonra yenidən cəhd et."
     if isinstance(exc, (instagram.InstagramBlocked, instagram.LoginRequired)):
         return "Instagram hazırda bu sorğunu qəbul etmir. Bir az sonra yenidən cəhd et."
     return full

@@ -47,6 +47,8 @@ logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
     level=logging.INFO,
 )
+# httpx hər sorğunun URL-ini yazır, URL-də isə bot token-i var — loga düşməsin
+logging.getLogger("httpx").setLevel(logging.WARNING)
 logger = logging.getLogger("music_bot")
 
 def _token():

@@ -18,9 +18,16 @@ const HINTS = [
       <a href="/settings#ffmpeg">Tənzimləmələrdə</a> FFmpeg qovluğunun yolunu göstər.`,
   },
   {
-    re: /sorğunu məhdudlaşdırdı/i,
-    html: `Instagram bu IP-dən çox sorğu gördüyü üçün müvəqqəti məhdudlaşdırıb. Bir neçə dəqiqə gözlə.
-      Tez-tez təkrarlanırsa, başqa internet bağlantısı yoxla (VPN-i söndür / aç).`,
+    re: /too many requests|müvəqqəti məhdudlaşdırdı/i,
+    html: `Instagram qısa müddətdə çox sorğu gördü (429). Bot blok uzanmasın deyə 15 dəqiqə Instagram-a
+      sorğu göndərmir — sonra özü yenidən işləyir. Tez-tez təkrarlanırsa: eyni anda başqa Instagram
+      alətləri işlətmə, VPN-i söndür / aç və ya Instagram hesabını qoş (qoşulmuş hesab daha az bloklanır).`,
+  },
+  {
+    re: /login-ə yönləndirdi/i,
+    html: `Instagram daxil olmuş hesabın sorğusunu da giriş səhifəsinə yönləndirdi. Bir neçə dəqiqə gözlə;
+      təkrarlanırsa telefonda Instagram-ı aç (təhlükəsizlik yoxlaması ola bilər) və
+      <a href="/settings#instagram">Tənzimləmələrdə</a> yenidən daxil ol.`,
   },
   {
     re: /login required|instagram sessiyası|loginrequired|checkpoint|challenge_required|302 found when accessing https:\/\/www\.instagram/i,

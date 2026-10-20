@@ -44,6 +44,20 @@ def saved_session():
     return data if isinstance(data, dict) and data.get("sessionid") else None
 
 
+class _FailFastRateController(instaloader.RateController):
+    """
+    instaloader 429 (Too Many Requests) alanda dəqiqələrlə gözləyir (məs: 666 san.) —
+    bu müddətdə bot istifadəyə cavab vermir. Biz gözləmək əvəzinə dərhal dayanırıq.
+    """
+
+    def sleep(self, secs: float):
+        if secs > 3:
+            raise instaloader.TooManyRequestsException(
+                f"429 Too Many Requests (instaloader {round(secs)} san. gözləyəcəkdi — dayandırıldı)"
+            )
+        time.sleep(secs)
+
+
 def _new_loader() -> instaloader.Instaloader:
     return instaloader.Instaloader(
         quiet=True,
@@ -51,6 +65,10 @@ def _new_loader() -> instaloader.Instaloader:
         download_videos=False,
         save_metadata=False,
         compress_json=False,
+        rate_controller=_FailFastRateController,
+        fatal_status_codes=[429],  # 429-da təkrar cəhd etmə, dərhal xəta ver
+        max_connection_attempts=1,
+        request_timeout=30,
     )
 
 
@@ -226,23 +244,64 @@ class LoginExpired(LoginRequired):
 
 
 class InstagramBlocked(Exception):
-    """Instagram sorğunu giriş səhifəsinə yönləndirdi (302) və ya müvəqqəti blokladı."""
+    """Instagram sorğunu login-ə yönləndirdi (302) və ya çox sorğuya görə məhdudlaşdırdı (429)."""
 
-    def __init__(self, logged_in: bool):
+    def __init__(self, logged_in: bool, kind: str = "redirect", minutes: int = 0):
         super().__init__()
         self.logged_in = logged_in
+        self.kind = kind
+        self.minutes = minutes
 
     def __str__(self):
+        if self.kind == "limit":
+            return (f"Instagram çox sorğu səbəbindən müvəqqəti məhdudlaşdırdı (429 Too Many Requests). "
+                    f"Blok uzanmasın deyə bot {self.minutes} dəqiqə Instagram-a sorğu göndərməyəcək.")
         if self.logged_in:
-            return ("Instagram sorğunu məhdudlaşdırdı (302 / rate limit). Bir neçə dəqiqə gözlə; "
-                    "təkrarlanırsa Tənzimləmələr → Instagram hesabı bölməsində yenidən daxil ol.")
+            return ("Instagram sorğunu login-ə yönləndirdi (302). Bir neçə dəqiqə gözlə; təkrarlanırsa "
+                    "Tənzimləmələr → Instagram hesabı bölməsində yenidən daxil ol.")
         return ("Instagram anonim sorğunu giriş səhifəsinə yönləndirdi (302 / login required). "
                 "Tənzimləmələr → Instagram hesabı bölməsində hesabı qoş.")
 
 
+def _is_rate_limited(exc: Exception) -> bool:
+    text = str(exc).lower()
+    # "429"-un özünə baxmırıq: istifadəçi adında / ID-də ola bilər (məs: user429)
+    return (isinstance(exc, instaloader.TooManyRequestsException)
+            or "too many requests" in text or 'responded with "429' in text)
+
+
 def _is_redirect_or_limit(exc: Exception) -> bool:
     text = str(exc).lower()
-    return any(w in text for w in ("302", "redirect", "login", "401", "429", "please wait", "too many"))
+    return _is_rate_limited(exc) or any(w in text for w in ("302", "redirect", "login", "401", "please wait"))
+
+
+# 429-dan sonra bir müddət Instagram-a ümumiyyətlə sorğu göndərmirik — təkrar cəhdlər bloku uzadır
+COOLDOWN_MINUTES = 15
+_cooldown = {"until": 0.0}
+
+
+def _start_cooldown() -> None:
+    _cooldown["until"] = time.time() + COOLDOWN_MINUTES * 60
+
+
+def _check_cooldown(logged_in: bool) -> None:
+    left = _cooldown["until"] - time.time()
+    if left > 0:
+        raise InstagramBlocked(logged_in, "limit", max(1, round(left / 60)))
+
+
+# Eyni hesabı təkrar-təkrar soruşmayaq: profil 15 dəq., profil şəkli 30 dəq. yadda qalır
+_PROFILE_TTL = 15 * 60
+_PICTURE_TTL = 30 * 60
+_profile_cache: dict = {}  # username -> (node, vaxt)
+_picture_cache: dict = {}  # (username, hd mümkündür) -> (nəticə, vaxt)
+
+
+def _cached(cache: dict, key, ttl: int):
+    item = cache.get(key)
+    if item and time.time() - item[1] < ttl:
+        return item[0]
+    return None
 
 
 def _profile_from_api(loader, username: str) -> instaloader.Profile:
@@ -261,12 +320,32 @@ def _profile_from_api(loader, username: str) -> instaloader.Profile:
     return instaloader.Profile(loader.context, user)
 
 
+def _profile_from_mobile_api(loader, username: str) -> instaloader.Profile:
+    """Daxil olmuş hesab üçün: i.instagram.com mobil API-si (www-dən ayrı limitləri var)."""
+    data = loader.context.get_iphone_json("api/v1/users/web_profile_info/", {"username": username})
+    user = (data.get("data") or {}).get("user")
+    if not user:
+        raise ValueError(f"@{username} adlı Instagram hesabı tapılmadı.")
+    return instaloader.Profile(loader.context, user)
+
+
 def _profile(loader, username: str) -> instaloader.Profile:
     username = username.strip().lstrip("@").lower()
+    logged_in = loader.context.is_logged_in
+
+    node = _cached(_profile_cache, username, _PROFILE_TTL)
+    if node:
+        return instaloader.Profile(loader.context, dict(node))
+    _check_cooldown(logged_in)
+
+    lookups = [_profile_from_api, lambda ld, u: instaloader.Profile.from_username(ld.context, u)]
+    if logged_in and loader.context.iphone_support:
+        lookups.insert(0, _profile_from_mobile_api)
+
     errors = []
-    for lookup in (_profile_from_api, lambda ld, u: instaloader.Profile.from_username(ld.context, u)):
+    for lookup in lookups:
         try:
-            return lookup(loader, username)
+            profile = lookup(loader, username)
         except (ValueError, instaloader.ProfileNotExistsException) as exc:
             raise ValueError(f"@{username} adlı Instagram hesabı tapılmadı.") from exc
         except instaloader.LoginRequiredException as exc:
@@ -274,8 +353,17 @@ def _profile(loader, username: str) -> instaloader.Profile:
             raise LoginExpired() from exc
         except Exception as exc:  # noqa: BLE001 — növbəti üsulu yoxla
             errors.append(exc)
-    if all(_is_redirect_or_limit(e) for e in errors):
-        raise InstagramBlocked(loader.context.is_logged_in) from errors[-1]
+            continue
+        node = getattr(profile, "_node", None)
+        if node:
+            _profile_cache[username] = (dict(node), time.time())
+        return profile
+
+    if any(_is_rate_limited(e) for e in errors):
+        _start_cooldown()
+        raise InstagramBlocked(logged_in, "limit", COOLDOWN_MINUTES) from errors[-1]
+    if any(_is_redirect_or_limit(e) for e in errors):
+        raise InstagramBlocked(logged_in) from errors[-1]
     raise errors[-1]
 
 
@@ -292,6 +380,11 @@ def profile_picture(username: str) -> dict:
             loader = get_loader()
         except LoginExpired:
             loader, expired = _new_loader(), True
+        key = (username.strip().lstrip("@").lower(), loader.context.is_logged_in)
+        cached = _cached(_picture_cache, key, _PICTURE_TTL)
+        if cached:
+            return dict(cached, expired=expired)
+
         profile = _profile(loader, username)
         if loader.context.is_logged_in:
             # Instagram 2026-cı ilin mayında HD sahəsinin yerini dəyişdi: əvvəlcə GraphQL
@@ -303,11 +396,16 @@ def profile_picture(username: str) -> dict:
             ):
                 try:
                     info = source()
-                except Exception:  # noqa: BLE001 — növbəti mənbəni yoxla
+                except Exception as exc:  # noqa: BLE001 — növbəti mənbəni yoxla
+                    if _is_rate_limited(exc):
+                        _start_cooldown()  # HD alınmadı, amma adi şəkil artıq əlimizdədir
+                        break
                     continue
                 if info and info.get("url"):
-                    return {"url": info["url"], "width": info.get("width"),
-                            "height": info.get("height"), "hd": True, "expired": False}
+                    result = {"url": info["url"], "width": info.get("width"),
+                              "height": info.get("height"), "hd": True, "expired": False}
+                    _picture_cache[key] = (result, time.time())
+                    return result
         # Adi versiya: JSON cavabında artıq var, əlavə sorğu lazım deyil
         node = getattr(profile, "_node", None) or {}
         url = node.get("profile_pic_url_hd") or profile.profile_pic_url
@@ -327,17 +425,35 @@ def stories(username: str):
         profile = _profile(loader, username)
         if profile.is_private and not profile.followed_by_viewer:
             raise ValueError(f"@{profile.username} gizli hesabdır — story-lərinə baxmaq olmur.")
+        _check_cooldown(True)
         items = []
         try:
             for story in loader.get_stories(userids=[profile.userid]):
                 for item in story.get_items():
-                    items.append({
-                        "url": item.video_url if item.is_video else item.url,
-                        "is_video": item.is_video,
-                        "date": item.date_utc,
-                    })
+                    items.append({"url": _story_url(item), "is_video": item.is_video, "date": item.date_utc})
         except instaloader.LoginRequiredException as exc:
             forget_session()
             raise LoginExpired() from exc
+        except Exception as exc:  # noqa: BLE001
+            if _is_rate_limited(exc):
+                _start_cooldown()
+                raise InstagramBlocked(True, "limit", COOLDOWN_MINUTES) from exc
+            raise
         items.sort(key=lambda i: i["date"])
         return profile, items
+
+
+def _story_url(item) -> str:
+    """
+    Story faylının ən yaxşı linki — birbaşa ilk cavabdan.
+    instaloader-in item.url / item.video_url xassələri daxil olmuş hesabda hər story üçün
+    əlavə sorğu göndərir; 10+ story-də bu, Instagram-ın 429 blokuna səbəb olur.
+    """
+    node = getattr(item, "_node", None) or {}
+    key = "video_resources" if item.is_video else "display_resources"
+    resources = node.get(key) or []
+    if resources and resources[-1].get("src"):
+        return resources[-1]["src"]
+    if not item.is_video and node.get("display_url"):
+        return node["display_url"]
+    return item.video_url if item.is_video else item.url
