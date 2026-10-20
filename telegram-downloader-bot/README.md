@@ -2,6 +2,9 @@
 
 YouTube, TikTok, Instagram, Twitter/X və 1000+ saytdan video yükləyən sadə Telegram botu.
 
+- ✨ **TikTok** videoları **logosuz (watermark-siz)** yüklənir
+- 📸 **Instagram** reels, post və videoları dəstəklənir
+
 ## Nə lazımdır?
 
 - Python 3.9 və ya daha yeni
@@ -45,7 +48,19 @@ Botu daim işlək saxlamaq üçün pulsuz server variantları:
 
 Pulsuz serverdə işə salarkən token-i serverin environment variable-ı kimi ver (kodun içinə yazma).
 
+## 🔒 Instagram-ın şəxsi (qapalı) məzmunu
+
+Açıq (public) Instagram reels/post-lar token olmadan işləyir. Qapalı hesablar və ya
+bəzi məhdud videolar üçün brauzerdən `cookies.txt` ixrac edib bota ver:
+
+```bash
+export COOKIES_FILE="/yol/cookies.txt"
+```
+
+(Cookies-i brauzer üçün "Get cookies.txt" tipli genişləndirmə ilə ixrac edə bilərsən.)
+
 ## ⚠️ Qeydlər
 
 - Telegram limitinə görə video **50 MB-dan kiçik** olmalıdır. Daha böyük videolar üçün keyfiyyəti azaltmaq və ya fayl paylaşma linki qaytarmaq lazımdır.
+- TikTok logosuz yükləmə `yt-dlp`-nin seçdiyi watermark-siz formata əsaslanır; nadir hallarda yalnız logolu format mövcud olarsa, o yüklənə bilər.
 - Yalnız icazəli / öz məzmununu yüklə — müəllif hüquqlarına hörmət et.

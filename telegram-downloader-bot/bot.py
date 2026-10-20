@@ -16,6 +16,7 @@ import os
 import re
 import tempfile
 import uuid
+from urllib.parse import urlparse
 
 from telegram import Update
 from telegram.constants import ChatAction
@@ -48,6 +49,22 @@ MAX_FILE_SIZE = 50 * 1024 * 1024  # 50 MB
 # Linki tanımaq üçün sadə yoxlama (http/https ilə başlayan mətn)
 URL_REGEX = re.compile(r"https?://\S+")
 
+# İstəyə bağlı: Instagram-ın şəxsi/qapalı məzmunu üçün cookies faylı.
+# Brauzerdən ixrac edilmiş cookies.txt faylının yolunu bu dəyişənə ver.
+COOKIES_FILE = os.environ.get("COOKIES_FILE")
+
+
+def detect_platform(url: str) -> str:
+    """Linkin hansı platformaya aid olduğunu təyin edir."""
+    host = (urlparse(url).netloc or "").lower()
+    if "tiktok" in host:
+        return "tiktok"
+    if "instagram" in host:
+        return "instagram"
+    if "youtube" in host or "youtu.be" in host:
+        return "youtube"
+    return "other"
+
 
 # ---------------------------------------------------------------------------
 # Komandalar
@@ -58,8 +75,8 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         "👋 Salam! Mən video yükləyici botam.\n\n"
         "Sadəcə mənə bir video linki göndər:\n"
         "• YouTube\n"
-        "• TikTok\n"
-        "• Instagram\n"
+        "• TikTok (logosuz / watermark-siz ✨)\n"
+        "• Instagram (reels, post, video)\n"
         "• Twitter / X\n"
         "• və 1000+ başqa sayt\n\n"
         "Mən videonu yükləyib sənə göndərəcəyəm. 🎬"
@@ -84,9 +101,11 @@ def download_video(url: str, out_dir: str) -> str:
     """
     Verilmiş linkdən videonu yükləyir və fayl yolunu qaytarır.
     yt-dlp ilə işləyir. (Sinxron funksiyadır, ayrı thread-də çağırılır.)
+    TikTok-u logosuz (watermark-siz), Instagram-ı isə birbaşa yükləyir.
     """
     # Hər yükləmə üçün unikal fayl adı
     out_tmpl = os.path.join(out_dir, f"{uuid.uuid4().hex}.%(ext)s")
+    platform = detect_platform(url)
 
     ydl_opts = {
         # 50 MB-dan kiçik mp4 seçməyə çalışır
@@ -97,6 +116,22 @@ def download_video(url: str, out_dir: str) -> str:
         "no_warnings": True,
         "merge_output_format": "mp4",
     }
+
+    if platform == "tiktok":
+        # TikTok-u LOGOSUZ yüklə: format_note-da "watermark" olan formatları
+        # istisna edirik; tapılmasa adi ən yaxşı formata keçir.
+        ydl_opts["format"] = (
+            "best[format_note!*=watermark][ext=mp4]/"
+            "best[format_note!*=watermark]/"
+            "best[ext=mp4]/best"
+        )
+    elif platform == "instagram":
+        # Instagram reels/post üçün ən yaxşı mp4
+        ydl_opts["format"] = "best[ext=mp4]/best"
+
+    # Instagram-ın şəxsi məzmunu üçün cookies (verilibsə)
+    if COOKIES_FILE and os.path.exists(COOKIES_FILE):
+        ydl_opts["cookiefile"] = COOKIES_FILE
 
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
         info = ydl.extract_info(url, download=True)
