@@ -18,6 +18,16 @@ const HINTS = [
       <a href="/settings#ffmpeg">Tənzimləmələrdə</a> FFmpeg qovluğunun yolunu göstər.`,
   },
   {
+    re: /login required|instagram sessiyası|loginrequired|checkpoint|challenge_required/i,
+    html: `Instagram sessiyası yoxdur və ya vaxtı bitib. Brauzerdə Instagram-a daxil ol, yeni
+      <code>sessionid</code> kopyala və <a href="/settings#instagram">Tənzimləmələr → Instagram</a>
+      bölməsinə yapışdır.`,
+  },
+  {
+    re: /gizli hesab/i,
+    html: `Gizli hesabın story-lərinə yalnız onu izləyən hesabla baxmaq olar.`,
+  },
+  {
     re: /token tapılmadı/i,
     html: `<a href="/settings">Tənzimləmələrdə</a> bu bot üçün BotFather token-ini əlavə et.`,
   },

@@ -5,7 +5,7 @@ Bir layihədə **3 ayrı Telegram botu**:
 | Bot | Qovluq | İş |
 |-----|--------|-----|
 | 🎬 **Video bot** | `video_bot/` | YouTube, **TikTok (logosuz)**, Instagram, Twitter/X və 1000+ saytdan video yükləyir |
-| 🖼️ **Avatar bot** | `avatar_bot/` | TikTok və Instagram **profil şəkillərini HD** formatda yükləyir |
+| 🖼️ **Avatar bot** | `avatar_bot/` | TikTok/Instagram **profil şəkli Full HD** + Instagram **story-lərinə anonim baxış** |
 | 🎵 **Music bot** | `music_bot/` | YouTube-dan **MP3** yükləyir — həm tək link, həm də **bütün pleylist** |
 | 📊 **Web panel** | `web/` | Botlara yazılan **bütün mesaj, komanda və linkləri** canlı izləyir |
 
@@ -80,11 +80,39 @@ python -m music_bot.bot
 Video linkini göndər → video gəlir. TikTok logosuz, Instagram dəstəklənir.
 
 ### 🖼️ Avatar bot
+**Profil şəkli:**
 - Profil linkini göndər (TikTok və ya Instagram), **və ya**
 - `/tiktok istifadeci_adi`
 - `/insta istifadeci_adi`
 
-Şəkil **document** kimi göndərilir ki, Telegram keyfiyyəti aşağı salmasın (HD qalır).
+Şəkil **document** kimi göndərilir ki, Telegram keyfiyyəti aşağı salmasın.
+
+**Instagram story-ləri (anonim):**
+- `/story istifadeci_adi` və ya story linkini göndər (`instagram.com/stories/...`)
+- Son 24 saatın bütün story-ləri albom şəklində gəlir (foto + video)
+- Story-lər "baxıldı" kimi işarələnmir — hesab sahibi baxdığını görmür
+- Gizli hesabların story-lərinə baxmaq olmur
+
+#### 🔑 Instagram hesabı (Full HD və story üçün vacibdir)
+Instagram **Full HD (1080×1080)** profil şəklini və **story-ləri** yalnız daxil olmuş
+hesaba göstərir. Hesab qoşulmasa profil şəkli 320×320 olur, story isə işləmir.
+
+1. Kompüterdə brauzerdə instagram.com-a daxil ol — **əsas hesabını yox, ayrıca (ikinci) hesab** istifadə et
+2. `F12` → **Application** (Firefox: **Storage**) → **Cookies** → `https://www.instagram.com`
+3. `sessionid` dəyərini kopyala
+4. Paneldə **Tənzimləmələr → Instagram hesabı** bölməsinə yapışdır → **Qoş**
+
+Şifrə lazım deyil. `sessionid` şifrə qədər məxfidir — heç kimlə paylaşma.
+Instagram-dan çıxış (Log out) etsən sessiya etibarsız olur və yenisini əlavə etməlisən.
+Sessiyanın vaxtı bitəndə **Xətalar** səhifəsində xəbərdarlıq görünür.
+
+BotFather-da avatar botun komandalarına bunu da əlavə et (`/setcommands`):
+```
+start - Botu başlat
+tiktok - TikTok profil şəkli: /tiktok ad
+insta - Instagram profil şəkli (Full HD): /insta ad
+story - Instagram story-ləri (anonim): /story ad
+```
 
 ### 🎵 Music bot
 - **Tək mahnı:** YouTube video linkini göndər → mp3 gəlir
@@ -140,7 +168,8 @@ Brauzerdə aç: **http://localhost:8080** (serverdə: `http://SERVER_IP:8080`)
 | Dəyişən | Nə üçün |
 |---------|---------|
 | `COOKIES_FILE` | Instagram/qapalı videolar üçün brauzer cookies.txt yolu (video_bot) |
-| `INSTA_USER` + `INSTA_SESSIONFILE` | Instagram-a login (şəxsi profillərin avatarı üçün) |
+| `INSTA_SESSIONID` | Instagram sessionid (paneldəki sahənin əvəzinə env ilə vermək üçün) |
+| `INSTA_USER` + `INSTA_SESSIONFILE` | Alternativ: instaloader sessiya faylı ilə login |
 | `MAX_PLAYLIST_ITEMS` | Pleylistdən maksimum mahnı sayı (music_bot) |
 
 ---

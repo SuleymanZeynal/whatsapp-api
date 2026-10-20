@@ -47,6 +47,52 @@
   {% endfor %}
 </section>
 
+<section class="card" id="instagram">
+  <div class="card-head">
+    <div class="head-with-icon">
+      <span class="bot-icon avatar"><svg class="i"><use href="#i-instagram"/></svg></span>
+      <div>
+        <h2>Instagram hesabı</h2>
+        <p class="muted small">Full HD (1080×1080) profil şəkli və story-lər üçün lazımdır — Instagram bunları yalnız daxil olmuş hesaba göstərir.</p>
+      </div>
+    </div>
+    <span class="status" id="ig-status">…</span>
+  </div>
+
+  <div class="sys-row muted small" id="ig-info"></div>
+
+  <form id="ig-form" autocomplete="off">
+    <label class="field">
+      <span>sessionid</span>
+      <div class="token-row">
+        <div class="input-wrap mono">
+          <svg class="i"><use href="#i-key"/></svg>
+          <input type="password" name="sessionid" id="ig-input" placeholder="1234567890%3AAbCdEf…" spellcheck="false" autocomplete="off">
+          <button type="button" class="reveal" data-reveal aria-label="Göstər"><svg class="i"><use href="#i-eye"/></svg></button>
+        </div>
+        <button class="btn secondary" type="submit" id="ig-save">Qoş</button>
+      </div>
+      <small class="hint">Şifrə lazım deyil. sessionid şifrə qədər məxfidir — heç kimlə paylaşma.</small>
+    </label>
+  </form>
+
+  <div class="ig-actions" id="ig-actions" hidden>
+    <button class="btn ghost danger sm" type="button" id="ig-disconnect">
+      <svg class="i"><use href="#i-logout"/></svg>Hesabı ayır
+    </button>
+  </div>
+
+  <details class="howto">
+    <summary>sessionid necə tapılır?</summary>
+    <ol>
+      <li>Kompüterdə brauzerdə <b>instagram.com</b>-a daxil ol. <b>Əsas hesabını yox, ayrıca (ikinci) hesab</b> istifadə et.</li>
+      <li><code>F12</code> bas → <b>Application</b> (Firefox-da <b>Storage</b>) → <b>Cookies</b> → <code>https://www.instagram.com</code></li>
+      <li><code>sessionid</code> sətrinin <b>Value</b> dəyərini kopyala və yuxarıya yapışdır.</li>
+      <li>Instagram-dan <b>çıxış etmə</b> (Log out), yoxsa sessiya etibarsız olur. Sadəcə brauzeri bağla.</li>
+    </ol>
+  </details>
+</section>
+
 <section class="card" id="ffmpeg">
   <div class="card-head">
     <div class="head-with-icon">

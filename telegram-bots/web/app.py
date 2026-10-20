@@ -48,6 +48,7 @@ from shared.db import (
     set_config,
     unblock_user,
 )
+from shared import instagram
 from shared.ffmpeg import ffmpeg_location, resolve
 
 PORT = int(os.environ.get("PANEL_PORT", "8080"))
@@ -495,6 +496,51 @@ def api_ffmpeg():
         return jsonify({"ok": False, "error": "Bu yolda ffmpeg tapılmadı."}), 400
     set_config("ffmpeg_location", location)
     return jsonify({"ok": True, "ffmpeg": ffmpeg_location()})
+
+
+@app.route("/api/instagram")
+@login_required
+def api_instagram():
+    """Instagram sessiyasının vəziyyəti (Full HD profil şəkli və story üçün)."""
+    if os.environ.get("INSTA_SESSIONID"):
+        return jsonify({"connected": True, "source": "env", "username": ""})
+    connected = bool(get_config("instagram_sessionid"))
+    return jsonify({
+        "connected": connected,
+        "source": "panel" if connected else None,
+        "username": get_config("instagram_username") or "",
+    })
+
+
+@app.route("/api/instagram", methods=["POST"])
+@login_required
+def api_instagram_save():
+    sessionid = (request.form.get("sessionid") or "").strip().strip('"')
+    if not sessionid:
+        return jsonify({"ok": False, "error": "sessionid boşdur."}), 400
+    try:
+        username = instagram.check_session(sessionid)
+    except Exception:  # noqa: BLE001
+        username = None
+    if not username:
+        return jsonify({
+            "ok": False,
+            "error": "Sessiya etibarsızdır və ya Instagram-a qoşulmaq alınmadı. "
+                     "sessionid-ni yenidən kopyala.",
+        }), 400
+    set_config("instagram_sessionid", sessionid)
+    set_config("instagram_username", username)
+    instagram.forget_session()
+    return jsonify({"ok": True, "username": username})
+
+
+@app.route("/api/instagram/disconnect", methods=["POST"])
+@login_required
+def api_instagram_disconnect():
+    set_config("instagram_sessionid", "")
+    set_config("instagram_username", "")
+    instagram.forget_session()
+    return jsonify({"ok": True})
 
 
 def main() -> None:

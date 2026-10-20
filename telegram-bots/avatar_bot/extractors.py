@@ -1,5 +1,6 @@
 """
 TikTok və Instagram profil şəkillərini HD formatda tapan funksiyalar.
+Instagram hissəsi (Full HD şəkil, story) shared/instagram.py-dadır.
 """
 
 import json
@@ -22,6 +23,7 @@ def parse_username(text: str):
     """
     İstifadəçinin göndərdiyi mətndən (link və ya @ad) platforma və
     istifadəçi adını çıxarır. -> (platform, username) və ya (None, None)
+    platform: "tiktok", "instagram" və ya "instagram_story"
     """
     text = text.strip()
 
@@ -37,6 +39,9 @@ def parse_username(text: str):
             if parts:
                 return "tiktok", parts[0].lstrip("@")
         if "instagram" in host and parts:
+            # instagram.com/stories/<ad>/<id> — story linki
+            if parts[0] == "stories" and len(parts) > 1:
+                return "instagram_story", parts[1]
             return "instagram", parts[0]
         return None, None
 
@@ -72,28 +77,8 @@ def tiktok_avatar(username: str) -> str:
     return avatar
 
 
-def instagram_avatar(username: str) -> str:
-    """Instagram profilinin HD avatar şəklinin linkini qaytarır."""
-    import instaloader  # yalnız lazım olanda import et
-
-    username = username.lstrip("@")
-    loader = instaloader.Instaloader(quiet=True, download_pictures=False)
-
-    # Şəxsi/giriş tələb edən profillər üçün: INSTA_USER mühit dəyişəni ilə login
-    import os
-
-    insta_user = os.environ.get("INSTA_USER")
-    insta_session = os.environ.get("INSTA_SESSIONFILE")
-    if insta_user and insta_session and os.path.exists(insta_session):
-        loader.load_session_from_file(insta_user, insta_session)
-
-    profile = instaloader.Profile.from_username(loader.context, username)
-    # profile_pic_url = tam ölçülü (HD) şəkil
-    return profile.profile_pic_url
-
-
 def fetch_image(url: str) -> bytes:
-    """Şəkil linkini yükləyib bayt kimi qaytarır."""
-    resp = requests.get(url, headers=_HEADERS, timeout=25)
+    """Şəkil və ya video linkini yükləyib bayt kimi qaytarır."""
+    resp = requests.get(url, headers=_HEADERS, timeout=60)
     resp.raise_for_status()
     return resp.content

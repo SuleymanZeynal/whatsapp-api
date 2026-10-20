@@ -139,6 +139,64 @@ $("#ff-form").addEventListener("submit", async (e) => {
   }
 });
 
+/* ---- Instagram sessiyası ---- */
+function paintInstagram(d) {
+  const st = $("#ig-status");
+  st.className = "status " + (d.connected ? "running" : "missing");
+  st.textContent = d.connected ? "Qoşulub" : "Qoşulmayıb";
+  $("#ig-info").innerHTML = d.connected
+    ? `${icon("check")}<span>${d.source === "env"
+        ? "Sessiya <code>INSTA_SESSIONID</code> mühit dəyişənindən götürülür."
+        : `Hesab: <code>@${esc(d.username)}</code> — Full HD şəkil və story aktivdir.`}</span>`
+    : `${icon("alert")}<span>Qoşulmayıb — profil şəkli 320×320 olacaq, story işləməyəcək.</span>`;
+  $("#ig-actions").hidden = !(d.connected && d.source === "panel");
+  $("#ig-save").textContent = d.connected ? "Yenilə" : "Qoş";
+}
+
+async function loadInstagram() {
+  try { paintInstagram(await api("/api/instagram")); } catch (err) { /* sakitcə ötür */ }
+}
+
+$("#ig-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const input = $("#ig-input");
+  const value = input.value.trim();
+  if (!value) {
+    toast("sessionid boşdur", "error");
+    input.focus();
+    return;
+  }
+  const btn = $("#ig-save");
+  btn.disabled = true;
+  btn.textContent = "Yoxlanılır…";
+  try {
+    const d = await post("/api/instagram", { sessionid: value });
+    input.value = "";
+    input.type = "password";
+    toast(`Instagram qoşuldu: @${d.username}`);
+  } catch (err) {
+    toast(err.message, "error");
+  }
+  btn.disabled = false;
+  loadInstagram();
+});
+
+$("#ig-disconnect").addEventListener("click", async () => {
+  const ok = await confirmDialog({
+    title: "Instagram hesabını ayır?",
+    text: "Profil şəkilləri adi keyfiyyətdə göndəriləcək, story funksiyası dayanacaq.",
+    ok: "Ayır",
+    iconName: "logout",
+  });
+  if (!ok) return;
+  try {
+    await post("/api/instagram/disconnect", {});
+    toast("Instagram hesabı ayrıldı");
+  } catch (err) { toast(err.message, "error"); }
+  loadInstagram();
+});
+
 loadBots();
 loadSystem();
+loadInstagram();
 setInterval(() => { if (!document.hidden) loadBots(); }, 5000);
