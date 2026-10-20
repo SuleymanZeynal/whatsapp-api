@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}İcmal{% endblock %}
+
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>İcmal</h1>
+    <p class="sub">Botlara yazılan bütün mesajlar, komandalar və linklər.</p>
+  </div>
+  <div class="live" id="live"><span class="pulse"></span><span id="updated">Yüklənir…</span></div>
+</header>
+
+<section class="kpis">
+  <div class="card kpi">
+    <span class="kpi-icon accent"><svg class="i"><use href="#i-message"/></svg></span>
+    <div><div class="kpi-val" id="k-total">–</div><div class="kpi-label">Ümumi mesaj</div></div>
+  </div>
+  <div class="card kpi">
+    <span class="kpi-icon success"><svg class="i"><use href="#i-calendar"/></svg></span>
+    <div><div class="kpi-val" id="k-today">–</div><div class="kpi-label">Bu gün</div></div>
+  </div>
+  <div class="card kpi">
+    <span class="kpi-icon info"><svg class="i"><use href="#i-users"/></svg></span>
+    <div><div class="kpi-val" id="k-users">–</div><div class="kpi-label">İstifadəçi</div></div>
+  </div>
+  <div class="card kpi">
+    <span class="kpi-icon danger"><svg class="i"><use href="#i-ban"/></svg></span>
+    <div><div class="kpi-val" id="k-blocked">–</div><div class="kpi-label">Bloklanıb</div></div>
+  </div>
+</section>
+
+<section class="grid-2">
+  <div class="card">
+    <div class="card-head">
+      <h2>Son 14 gün</h2>
+      <span class="muted" id="chart-total"></span>
+    </div>
+    <div class="chart" id="chart"></div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>Botlar üzrə</h2></div>
+    <div class="breakdown" id="breakdown"></div>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <h2>Fəaliyyət</h2>
+    <div class="filters">
+      <div class="segmented" id="f-bot" role="group" aria-label="Bot filtri">
+        <button type="button" data-v="" class="on">Hamısı</button>
+        <button type="button" data-v="video_bot">Video</button>
+        <button type="button" data-v="avatar_bot">Avatar</button>
+        <button type="button" data-v="music_bot">Music</button>
+      </div>
+      <select id="f-kind" class="select" aria-label="Növ filtri">
+        <option value="">Bütün növlər</option>
+        <option value="command">Komanda</option>
+        <option value="link">Link</option>
+        <option value="message">Mesaj</option>
+      </select>
+      <label class="search">
+        <svg class="i"><use href="#i-search"/></svg>
+        <input id="f-q" type="search" placeholder="Mətn və ya istifadəçi axtar">
+      </label>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table class="table" id="table">
+      <thead>
+        <tr><th>İstifadəçi</th><th>Bot</th><th>Növ</th><th>Məzmun</th><th>Vaxt</th><th></th></tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="table-foot" id="table-foot" hidden>
+      <span id="shown"></span>
+      <button class="btn sm secondary" type="button" id="more">Daha çox göstər</button>
+    </div>
+    <div class="empty" id="empty" hidden>
+      <svg class="i"><use href="#i-inbox"/></svg>
+      <b id="empty-title">Hələ mesaj yoxdur</b>
+      <span id="empty-text">Botlara yazılan mesajlar burada canlı görünəcək.</span>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='dashboard.js') }}"></script>
+{% endblock %}

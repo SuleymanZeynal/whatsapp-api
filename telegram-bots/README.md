@@ -40,10 +40,10 @@ pip install -r requirements.txt
 ```bash
 python -m web.app
 ```
-1. Brauzerdə aç: **http://localhost:8080** (şifrə ilə gir)
-2. Yuxarıdan **⚙️ Tənzimləmələr**-ə keç
-3. 3 token-i yaz → **💾 Saxla**
-4. Aşağıdan hər botu **▶ Başlat** düyməsi ilə işə sal
+1. Brauzerdə aç: **http://localhost:8080**
+2. **İlk açılışda** panel giriş şifrəsini təyin etməyini istəyəcək (bir dəfəlik)
+3. Avtomatik **Tənzimləmələr** səhifəsinə keçirsən → hər bot üçün token-i yaz → **Saxla**
+4. Hər botu **Başlat** düyməsi ilə işə sal
 
 > Token-lər `bots.db` bazasında saxlanılır, bir dəfə yazmaq kifayətdir.
 > Paneldən botları başlat / dayandır / yenidən başlat edə bilərsən.
@@ -54,7 +54,6 @@ python -m web.app
 export VIDEO_BOT_TOKEN="video_botun_tokeni"
 export AVATAR_BOT_TOKEN="avatar_botun_tokeni"
 export MUSIC_BOT_TOKEN="music_botun_tokeni"
-export PANEL_PASSWORD="öz_şifrən"
 
 python run_all.py          # 3 bot + panel birlikdə
 ```
@@ -97,26 +96,37 @@ Botlara gələn hər mesaj, komanda və link avtomatik `bots.db`-yə yazılır.
 Paneldən hamısını canlı görə bilərsən.
 
 ```bash
-export PANEL_PASSWORD="öz_şifrən"      # giriş şifrəsi (mütləq dəyiş!)
 python -m web.app                      # və ya run_all.py avtomatik işə salır
 ```
 
 Brauzerdə aç: **http://localhost:8080** (serverdə: `http://SERVER_IP:8080`)
 
-Panel nə göstərir:
-- 📈 Statistika: ümumi mesaj, bu gün, istifadəçi sayı, bot üzrə bölgü
-- 📊 **Qrafik**: son 14 günün gündəlik mesaj sayı diaqramı
-- 🕒 Canlı cədvəl (hər 4 saniyədə yenilənir): vaxt, bot, istifadəçi, növ, məzmun
+### 🔐 Şifrə
+- **İlk açılışda** panel şifrəni təyin etməyini istəyir. Şifrə bazada açıq mətn kimi
+  yox, **hash** şəklində saxlanılır.
+- Sonra **Tənzimləmələr → Panel şifrəsi** bölməsindən dəyişə bilərsən.
+- **Şifrəni unutmusan?**
+  ```bash
+  python -m web.app --reset-password
+  ```
+  Panel növbəti dəfə açılanda yeni şifrə təyin etməyini istəyəcək.
+
+> ⚠️ Paneli serverə qoyanda **dərhal aç və şifrəni təyin et** — şifrə təyin
+> olunana qədər ilk açan şəxs onu təyin edə bilər.
+
+### Panel nə göstərir
+- 📈 Statistika: ümumi mesaj, bu gün, istifadəçi sayı, bloklananlar, bot üzrə bölgü
+- 📊 **Qrafik**: son 14 günün gündəlik mesaj sayı (üzərinə gələndə dəqiq rəqəm)
+- 🕒 Canlı cədvəl (hər 4 saniyədə yenilənir), ilk 50 sətir + "Daha çox göstər"
 - 🔎 Filtr: bota görə, növə görə (komanda/link/mesaj), mətn/istifadəçi axtarışı
-- 🔗 Linklər klikləncəkdir
-- 🚫 **Bloklama**: hər sətirdəki düymə ilə istifadəçini blokla/aç.
-  Bloklanan şəxsin mesajları yenə qeyd olunur, amma **bot ona cavab vermir**
-  (spam edəni dayandırmaq üçün). Blok bütün 3 bota təsir edir.
+- 🚫 **Bloklama**: istifadəçini blokla/aç. Bloklanan şəxsin mesajları yenə qeyd
+  olunur, amma **bot ona cavab vermir**. Blok bütün 3 bota təsir edir.
+- 🌗 Açıq / qaranlıq tema, telefonda da rahat işləyir
 
 | Dəyişən | Nə üçün |
 |---------|---------|
-| `PANEL_PASSWORD` | Panelə giriş şifrəsi (standart `admin123` — mütləq dəyiş) |
 | `PANEL_PORT` | Panel portu (standart 8080) |
+| `PANEL_PASSWORD` | İstəyə bağlı: şifrəni env ilə vermək (onda ilk açılış səhifəsi çıxmır) |
 | `RUN_PANEL=0` | `run_all.py`-da paneli işə salma |
 
 ## 🔒 Əlavə tənzimləmələr (istəyə bağlı)

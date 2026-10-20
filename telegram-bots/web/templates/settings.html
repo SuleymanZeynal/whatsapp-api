@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}Tənzimləmələr{% endblock %}
+
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>Tənzimləmələr</h1>
+    <p class="sub">Bot token-ləri, botların idarəsi və panelin təhlükəsizliyi.</p>
+  </div>
+</header>
+
+<section class="bot-cards">
+  {% for b in bots %}
+  <article class="card bot-card" data-bot="{{ b.key }}">
+    <div>
+      <div class="bot-card-head">
+        <span class="bot-icon lg {{ b.icon }}"><svg class="i"><use href="#i-{{ b.icon }}"/></svg></span>
+        <h2 class="grow">{{ b.label }} bot</h2>
+        <span class="status" data-status>…</span>
+      </div>
+      <p class="bot-desc muted">{{ b.desc }}</p>
+    </div>
+
+    <form class="token-form" data-token-form autocomplete="off">
+      <label class="field">
+        <span>Bot token</span>
+        <div class="token-row">
+          <div class="input-wrap mono">
+            <svg class="i"><use href="#i-key"/></svg>
+            <input type="password" name="{{ b.key }}" placeholder="123456789:AA…" spellcheck="false" autocomplete="off">
+            <button type="button" class="reveal" data-reveal aria-label="Token-i göstər">
+              <svg class="i"><use href="#i-eye"/></svg>
+            </button>
+          </div>
+          <button class="btn secondary" type="submit">Saxla</button>
+        </div>
+        <small class="hint" data-hint></small>
+      </label>
+    </form>
+
+    <div class="bot-actions">
+      <button class="btn success" type="button" data-act="start"><svg class="i"><use href="#i-play"/></svg>Başlat</button>
+      <button class="btn ghost" type="button" data-act="restart"><svg class="i"><use href="#i-refresh"/></svg>Yenidən</button>
+      <button class="btn ghost danger" type="button" data-act="stop"><svg class="i"><use href="#i-stop"/></svg>Dayandır</button>
+    </div>
+  </article>
+  {% endfor %}
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <div class="head-with-icon">
+      <span class="kpi-icon accent"><svg class="i"><use href="#i-shield"/></svg></span>
+      <div>
+        <h2>Panel şifrəsi</h2>
+        <p class="muted small">Panelə giriş şifrəsini burada dəyiş.</p>
+      </div>
+    </div>
+  </div>
+
+  {% if env_password %}
+    <div class="alert info">
+      <svg class="i"><use href="#i-alert"/></svg>
+      <span>Şifrə <code>PANEL_PASSWORD</code> mühit dəyişəni ilə idarə olunur. Dəyişmək üçün həmin dəyişəni yenilə
+        və ya onu silib şifrəni buradan idarə et.</span>
+    </div>
+  {% else %}
+    <form id="pw-form" class="pw-grid" autocomplete="off">
+      <label class="field">
+        <span>Hazırkı şifrə</span>
+        <div class="input-wrap">
+          <svg class="i"><use href="#i-lock"/></svg>
+          <input type="password" name="current" required autocomplete="current-password">
+        </div>
+      </label>
+      <label class="field">
+        <span>Yeni şifrə</span>
+        <div class="input-wrap">
+          <svg class="i"><use href="#i-lock"/></svg>
+          <input type="password" name="new" required minlength="{{ min_len }}" autocomplete="new-password">
+          <button type="button" class="reveal" data-reveal aria-label="Şifrəni göstər"><svg class="i"><use href="#i-eye"/></svg></button>
+        </div>
+      </label>
+      <label class="field">
+        <span>Yeni şifrə (təkrar)</span>
+        <div class="input-wrap">
+          <svg class="i"><use href="#i-lock"/></svg>
+          <input type="password" name="confirm" required minlength="{{ min_len }}" autocomplete="new-password">
+          <button type="button" class="reveal" data-reveal aria-label="Şifrəni göstər"><svg class="i"><use href="#i-eye"/></svg></button>
+        </div>
+      </label>
+      <div class="pw-actions">
+        <button class="btn primary" type="submit">Şifrəni dəyiş</button>
+      </div>
+    </form>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='settings.js') }}"></script>
+{% endblock %}

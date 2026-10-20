@@ -1,0 +1,113 @@
+/* Tənzimləmələr: token-lər, botların idarəsi, şifrə dəyişmə. */
+
+const TOKEN_RE = /^\d+:[A-Za-z0-9_-]{20,}$/;
+let botState = {};
+
+async function loadBots() {
+  try {
+    botState = await api("/api/bots");
+  } catch (err) {
+    return;
+  }
+  for (const card of $$("[data-bot]")) {
+    const info = botState[card.dataset.bot];
+    if (!info) continue;
+
+    const status = card.querySelector("[data-status]");
+    status.className = "status " + (!info.token_set ? "missing" : info.running ? "running" : "stopped");
+    status.textContent = !info.token_set ? "Token yoxdur" : info.running ? "İşləyir" : "Dayanıb";
+
+    const hint = card.querySelector("[data-hint]");
+    if (info.token_set) {
+      hint.className = "hint ok";
+      const src = info.source === "env" ? "Mühit dəyişənindən götürülür" : "Token saxlanılıb";
+      hint.innerHTML = `${icon("check")}<span>${src}</span>${info.token_hint ? `<code>${esc(info.token_hint)}</code>` : ""}`;
+    } else {
+      hint.className = "hint";
+      hint.textContent = "BotFather-dan aldığın token-i yapışdır.";
+    }
+
+    card.querySelector('[data-act="start"]').disabled = !info.token_set || info.running;
+    card.querySelector('[data-act="restart"]').disabled = !info.token_set;
+    card.querySelector('[data-act="stop"]').disabled = !info.running;
+  }
+}
+
+/* ---- token saxla ---- */
+for (const form of $$("[data-token-form]")) {
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const input = form.querySelector("input");
+    const value = input.value.trim();
+    if (!value) {
+      toast("Token boşdur", "error");
+      input.focus();
+      return;
+    }
+    if (!TOKEN_RE.test(value)) {
+      toast("Token formatı səhvdir (nümunə: 123456789:AAH…)", "error");
+      input.focus();
+      return;
+    }
+    try {
+      await post("/api/settings", { [input.name]: value });
+      input.value = "";
+      input.type = "password";
+      const running = botState[input.name]?.running;
+      toast(running ? "Token saxlanıldı — tətbiq üçün botu yenidən başlat" : "Token saxlanıldı");
+      loadBots();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+}
+
+/* ---- başlat / dayandır / yenidən başlat ---- */
+const ACT_DONE = { start: "Bot başladıldı", stop: "Bot dayandırıldı", restart: "Bot yenidən başladıldı" };
+
+document.addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-act]");
+  if (!btn) return;
+  const card = btn.closest("[data-bot]");
+  const act = btn.dataset.act;
+  if (act === "stop") {
+    const ok = await confirmDialog({
+      title: "Botu dayandır?",
+      text: "Bot yenidən başladılana qədər istifadəçilərə cavab verməyəcək.",
+      ok: "Dayandır",
+      iconName: "stop",
+    });
+    if (!ok) return;
+  }
+  btn.disabled = true;
+  try {
+    await post(`/api/bot/${act}`, { name: card.dataset.bot });
+    toast(ACT_DONE[act]);
+  } catch (err) {
+    toast(err.message, "error");
+  }
+  setTimeout(loadBots, 700);
+});
+
+/* ---- şifrə dəyiş ---- */
+const pwForm = $("#pw-form");
+if (pwForm) {
+  pwForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const fd = new FormData(pwForm);
+    if (fd.get("new") !== fd.get("confirm")) {
+      toast("Yeni şifrələr uyğun gəlmir", "error");
+      return;
+    }
+    try {
+      await api("/api/password", { method: "POST", body: fd });
+      pwForm.reset();
+      toast("Şifrə dəyişdirildi");
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+}
+
+loadBots();
+setInterval(() => { if (!document.hidden) loadBots(); }, 5000);

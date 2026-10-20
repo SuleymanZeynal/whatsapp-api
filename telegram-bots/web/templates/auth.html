@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="az">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ 'Şifrə təyini' if mode == 'setup' else 'Giriş' }} · BotPanel</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script>
+    try { var t = localStorage.getItem("theme"); if (t) document.documentElement.setAttribute("data-theme", t); } catch (e) {}
+  </script>
+</head>
+<body class="auth-body">
+  {% include "_icons.html" %}
+
+  <button class="icon-btn theme-float" id="theme-toggle" type="button" aria-label="Temanı dəyiş" title="Temanı dəyiş">
+    <svg class="i"><use href="#i-moon"/></svg>
+  </button>
+
+  <main class="auth">
+    <div class="card auth-card">
+      <span class="brand-mark lg"><svg class="i"><use href="#i-bot"/></svg></span>
+
+      {% if mode == 'setup' %}
+        <h1>Xoş gəldin!</h1>
+        <p class="sub">Panelin ilk açılışıdır. Onu qorumaq üçün giriş şifrəsini təyin et.</p>
+      {% else %}
+        <h1>Panelə giriş</h1>
+        <p class="sub">Davam etmək üçün şifrəni daxil et.</p>
+      {% endif %}
+
+      {% if error %}
+        <div class="alert error"><svg class="i"><use href="#i-alert"/></svg><span>{{ error }}</span></div>
+      {% endif %}
+
+      <form method="post" class="form" autocomplete="off">
+        <label class="field">
+          <span>{{ 'Yeni şifrə' if mode == 'setup' else 'Şifrə' }}</span>
+          <div class="input-wrap">
+            <svg class="i"><use href="#i-lock"/></svg>
+            <input type="password" name="password" id="pw" required
+                   {% if mode == 'setup' %}minlength="{{ min_len }}" autocomplete="new-password"{% else %}autocomplete="current-password"{% endif %}
+                   autofocus>
+            <button type="button" class="reveal" data-reveal aria-label="Şifrəni göstər">
+              <svg class="i"><use href="#i-eye"/></svg>
+            </button>
+          </div>
+          {% if mode == 'setup' %}
+            <div class="strength" id="strength" data-s="0"><i></i><i></i><i></i><i></i></div>
+            <small class="hint" id="strength-label">Ən azı {{ min_len }} simvol</small>
+          {% endif %}
+        </label>
+
+        {% if mode == 'setup' %}
+          <label class="field">
+            <span>Şifrəni təkrarla</span>
+            <div class="input-wrap">
+              <svg class="i"><use href="#i-lock"/></svg>
+              <input type="password" name="confirm" required minlength="{{ min_len }}" autocomplete="new-password">
+              <button type="button" class="reveal" data-reveal aria-label="Şifrəni göstər">
+                <svg class="i"><use href="#i-eye"/></svg>
+              </button>
+            </div>
+          </label>
+        {% endif %}
+
+        <button class="btn primary block" type="submit">
+          {% if mode == 'setup' %}
+            <svg class="i"><use href="#i-shield"/></svg>Şifrəni təyin et və davam et
+          {% else %}
+            Daxil ol
+          {% endif %}
+        </button>
+      </form>
+    </div>
+    <p class="auth-foot">BotPanel · Telegram botlarının idarəetmə paneli</p>
+  </main>
+
+  <script src="{{ url_for('static', filename='common.js') }}"></script>
+</body>
+</html>

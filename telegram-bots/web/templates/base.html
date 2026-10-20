@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="az">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Panel{% endblock %} · BotPanel</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script>
+    try { var t = localStorage.getItem("theme"); if (t) document.documentElement.setAttribute("data-theme", t); } catch (e) {}
+  </script>
+</head>
+<body>
+  {% include "_icons.html" %}
+  <div class="app">
+    <aside class="sidebar">
+      <a class="brand" href="{{ url_for('dashboard') }}">
+        <span class="brand-mark"><svg class="i"><use href="#i-bot"/></svg></span>
+        <span>BotPanel</span>
+      </a>
+      <nav class="nav">
+        <a href="{{ url_for('dashboard') }}" class="{{ 'active' if active == 'dashboard' }}">
+          <svg class="i"><use href="#i-dashboard"/></svg><span>İcmal</span>
+        </a>
+        <a href="{{ url_for('settings') }}" class="{{ 'active' if active == 'settings' }}">
+          <svg class="i"><use href="#i-settings"/></svg><span>Tənzimləmələr</span>
+        </a>
+      </nav>
+      <div class="sidebar-foot">
+        <button class="icon-btn" id="theme-toggle" type="button" aria-label="Temanı dəyiş" title="Temanı dəyiş">
+          <svg class="i"><use href="#i-moon"/></svg>
+        </button>
+        <a class="nav-out" href="{{ url_for('logout') }}">
+          <svg class="i"><use href="#i-logout"/></svg><span>Çıxış</span>
+        </a>
+      </div>
+    </aside>
+
+    <main class="main">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <dialog class="modal" id="confirm">
+    <form method="dialog">
+      <div class="modal-icon"><svg class="i"><use href="#i-ban" data-icon/></svg></div>
+      <h3 data-title></h3>
+      <p data-text></p>
+      <div class="modal-actions">
+        <button class="btn ghost" value="cancel">Ləğv et</button>
+        <button class="btn danger-solid" value="ok" data-ok>Təsdiqlə</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="{{ url_for('static', filename='common.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>
