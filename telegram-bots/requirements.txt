@@ -1,5 +1,5 @@
 python-telegram-bot==21.6
-# pin-curl-cffi: TikTok üçün brauzer təqlidi (curl_cffi 0.16.0 — yeni versiyalar TikTok-da bloklanır)
+# pin-curl-cffi: TikTok və Instagram sorğuları real Chrome kimi gedir (curl_cffi 0.16.0 — yeni versiyalar TikTok-da bloklanır)
 yt-dlp[default,pin-curl-cffi]>=2026.8.19
 instaloader>=4.11
 requests>=2.31

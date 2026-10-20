@@ -160,6 +160,7 @@ function paintInstagram(d) {
       sessionid: "sessionid ilə qoşulub · Full HD şəkil və story aktivdir",
       env: "INSTA_SESSIONID mühit dəyişənindən götürülür",
     }[d.method] || "";
+    if (d.browser_tls) $("#ig-method").textContent += " · 🛡 Chrome kimi bağlanır";
     $("#ig-disconnect").hidden = d.source !== "panel";
     $("#ig-switch").hidden = d.source !== "panel";
   }

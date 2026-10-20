@@ -103,6 +103,9 @@ Paneldə **Tənzimləmələr → Instagram hesabı** bölməsində:
 2. Hesabda 2 addımlı təsdiq varsa, SMS / autentifikator kodunu yaz → **Təsdiqlə**
 
 - 🔒 Şifrə saxlanmır — yalnız giriş sessiyası (cookie-lər) `bots.db`-də qalır
+- 🛡 Bot Instagram-a **real Chrome brauzeri kimi** qoşulur (TLS barmaq izi daxil, `curl_cffi`) —
+  Instagram-ın botu tanıyıb 429 / 302 ilə bloklaması azalır. Söndürmək üçün: `INSTAGRAM_IMPERSONATE=0`
+- ⏳ Instagram 429 versə bot gözləyib donmur: 15 dəqiqə Instagram-a sorğu göndərmir, sonra özü davam edir
 - 🕶 Story-lərə baxanda bu hesabın adı "baxanlar" siyahısına düşmür
   (story-lər "baxıldı" kimi işarələnmir)
 - Instagram "təhlükəsizlik yoxlaması" istəsə: telefonda Instagram-ı aç, "Bu mən idim"

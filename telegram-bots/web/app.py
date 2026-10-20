@@ -715,6 +715,7 @@ def api_instagram():
         "source": "panel" if method else None,
         "method": method,
         "username": get_config("instagram_username") or "",
+        "browser_tls": instagram.BROWSER_TLS,
     })
 
 

@@ -18,6 +18,7 @@ from urllib.parse import quote, unquote
 
 import instaloader
 
+from shared import browser_http
 from shared.db import get_config, set_config
 from shared.utils import clean_error
 
@@ -58,8 +59,13 @@ class _FailFastRateController(instaloader.RateController):
         time.sleep(secs)
 
 
+# Instagram sorğuları real Chrome kimi getsin (curl_cffi varsa) — 429 ehtimalı azalır
+BROWSER_TLS = browser_http.install_for_instaloader()
+
+
 def _new_loader() -> instaloader.Instaloader:
     return instaloader.Instaloader(
+        user_agent=browser_http.USER_AGENT if BROWSER_TLS else None,
         quiet=True,
         download_pictures=False,
         download_videos=False,
