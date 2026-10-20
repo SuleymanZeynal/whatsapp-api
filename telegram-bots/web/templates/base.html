@@ -24,6 +24,9 @@
         <a href="{{ url_for('dashboard') }}" class="{{ 'active' if active == 'dashboard' }}">
           <svg class="i"><use href="#i-dashboard"/></svg><span>İcmal</span>
         </a>
+        <a href="{{ url_for('chats') }}" class="{{ 'active' if active == 'chats' }}">
+          <svg class="i"><use href="#i-chats"/></svg><span>Söhbətlər</span>
+        </a>
         <a href="{{ url_for('errors') }}" class="{{ 'active' if active == 'errors' }}">
           <svg class="i"><use href="#i-alert"/></svg><span>Xətalar</span>
           <b class="nav-badge" id="err-badge" hidden></b>

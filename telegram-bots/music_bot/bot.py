@@ -25,13 +25,13 @@ import yt_dlp
 from telegram import Update
 from telegram.constants import ChatAction
 from telegram.ext import (
-    Application,
     CommandHandler,
     ContextTypes,
     MessageHandler,
     filters,
 )
 
+from shared.outgoing import build_application
 from shared.db import (
     get_config,
     log_error,
@@ -228,7 +228,8 @@ def main() -> None:
             context="Bot işə salınır",
         )
 
-    app = Application.builder().token(token).build()
+    # Göndərilən mesajlar da qeyd olunur (paneldə Söhbətlər)
+    app = build_application(token, "music_bot")
     app.add_handler(MessageHandler(filters.ALL, make_logger("music_bot")), group=-1)
     app.add_handler(CommandHandler("start", start))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_link))

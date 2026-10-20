@@ -156,6 +156,13 @@ Brauzerdə aç: **http://localhost:8080** (serverdə: `http://SERVER_IP:8080`)
 - 🔎 Filtr: bota görə, növə görə (komanda/link/mesaj), mətn/istifadəçi axtarışı
 - 🚫 **Bloklama**: istifadəçini blokla/aç. Bloklanan şəxsin mesajları yenə qeyd
   olunur, amma **bot ona cavab vermir**. Blok bütün 3 bota təsir edir.
+- 💬 **Söhbətlər** səhifəsi: hər istifadəçi ilə botun yazışması — istifadəçinin yazdıqları
+  və botun ona göndərdiyi **mesajlar, video, mp3, HD şəkil və story-lər** (paneldə izlə/dinlə/yüklə).
+  İcmal cədvəlində istifadəçinin adına klikləyəndə onun söhbəti açılır.
+  - Fayllar diskdə saxlanmır: panel lazım olanda onları Telegram-dan gətirir (bot token-i brauzerə getmir)
+  - Telegram bot API 20 MB-dan böyük faylları vermir — belə videolarda yalnız örtük şəkli görünür
+  - Bot sonradan sildiyi status mesajları ("⏳ Yüklənir...") gizlidir, "Silinənlər" ilə göstərmək olar
+  - Bu yenilikdən əvvəl göndərilmiş mesajlar qeyd olunmayıb — yalnız bundan sonrakılar görünür
 - ⚠️ **Xətalar** səhifəsi: botlarda baş verən hər xəta (kim, hansı mesajda, texniki
   detal) və **necə düzəltmək olar** təklifi. Yeni xəta olanda menyuda qırmızı nişan çıxır.
   Bot çökəndə (məs: səhv token) səbəbi də burada görünür.

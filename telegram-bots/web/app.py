@@ -6,6 +6,7 @@ Xüsusiyyətlər:
     • Statistika, 14 günlük qrafik, canlı fəaliyyət cədvəli, filtr və axtarış
     • İstifadəçiləri bloklama
     • Botlarda baş verən xətalar və xəbərdarlıqlar ("Xətalar" səhifəsi)
+    • Söhbətlər: istifadəçi ilə botun bütün yazışması, göndərilən video/mp3/şəkillər
     • Bot token-lərini saxlamaq və botları başlat/dayandır
 
 İşə salmaq:
@@ -26,9 +27,13 @@ import sys
 import time
 from datetime import datetime, timedelta, timezone
 from functools import wraps
+from urllib.parse import quote
+
+import requests
 
 from flask import (
     Flask,
+    Response,
     jsonify,
     redirect,
     render_template,
@@ -226,6 +231,17 @@ def _bot(name: str):
     return next((b for b in BOTS if b["key"] == name), None)
 
 
+def bot_token(name: str):
+    """Botun token-i (env və ya panel bazası), yoxdursa None."""
+    bot = _bot(name)
+    if not bot:
+        return None
+    for env in bot["env"]:
+        if os.environ.get(env):
+            return os.environ[env]
+    return get_config(f"{name}_token")
+
+
 def token_source(name: str):
     """Token haradan gəlir: 'env', 'panel' və ya None."""
     bot = _bot(name)
@@ -268,6 +284,12 @@ def stop_bot(name: str) -> None:
 @login_required
 def dashboard():
     return render_template("dashboard.html", active="dashboard")
+
+
+@app.route("/chats")
+@login_required
+def chats():
+    return render_template("chats.html", active="chats")
 
 
 @app.route("/errors")
@@ -476,6 +498,184 @@ def api_errors_summary():
 def api_errors_clear():
     clear_errors()
     return jsonify({"ok": True})
+
+
+# ---------------------------------------------------------------------------
+# Söhbətlər: gələn + göndərilən mesajlar, media
+# ---------------------------------------------------------------------------
+@app.route("/api/chats")
+@login_required
+def api_chats():
+    """Söhbət siyahısı: hər bot + istifadəçi üçün son mesaj və saylar."""
+    bot = request.args.get("bot", "")
+    q = request.args.get("q", "").strip().lower().lstrip("@")
+    bot_sql, params = ("AND bot = ?", [bot, bot]) if bot in BOT_KEYS else ("", [])
+
+    with _db() as conn:
+        rows = conn.execute(
+            f"""
+            WITH msgs AS (
+                SELECT bot, chat_id, ts, text, 'text' AS kind, 'in' AS dir
+                  FROM events WHERE chat_id IS NOT NULL {bot_sql}
+                UNION ALL
+                SELECT bot, chat_id, ts, text, kind, 'out' AS dir
+                  FROM outgoing WHERE deleted = 0 {bot_sql}
+            ), ranked AS (
+                SELECT *,
+                       ROW_NUMBER() OVER w_desc AS rn,
+                       COUNT(*) OVER w AS total,
+                       SUM(dir = 'in') OVER w AS n_in,
+                       SUM(kind != 'text') OVER w AS n_media
+                  FROM msgs
+                WINDOW w AS (PARTITION BY bot, chat_id),
+                       w_desc AS (PARTITION BY bot, chat_id ORDER BY ts DESC)
+            )
+            SELECT bot, chat_id, ts, text, kind, dir, total, n_in, n_media
+              FROM ranked WHERE rn = 1 ORDER BY ts DESC LIMIT 500
+            """,
+            params,
+        ).fetchall()
+        users = {
+            (r["bot"], r["chat_id"]): dict(r)
+            for r in conn.execute(
+                "SELECT bot, chat_id, user_id, username, first_name FROM events "
+                "WHERE id IN (SELECT MAX(id) FROM events GROUP BY bot, chat_id)"
+            )
+        }
+
+    blocked = blocked_ids()
+    result = []
+    for r in rows:
+        u = users.get((r["bot"], r["chat_id"]), {})
+        item = dict(r, username=u.get("username"), first_name=u.get("first_name"),
+                    user_id=u.get("user_id") or r["chat_id"])
+        item["blocked"] = item["user_id"] in blocked
+        if q and not any(q in str(v or "").lower() for v in (item["username"], item["first_name"], r["chat_id"])):
+            continue
+        result.append(item)
+    return jsonify({"chats": result[:300]})
+
+
+@app.route("/api/chats/<bot>/<int:chat_id>")
+@login_required
+def api_chat(bot, chat_id):
+    """Bir söhbətin bütün mesajları (gələn və göndərilən) vaxt sırası ilə."""
+    if bot not in BOT_KEYS:
+        return jsonify({"ok": False, "error": "Naməlum bot"}), 404
+    show_deleted = request.args.get("deleted") == "1"
+    limit = 300
+    with _db() as conn:
+        incoming = conn.execute(
+            "SELECT id, ts, text, kind, platform FROM events WHERE bot = ? AND chat_id = ? "
+            "ORDER BY ts DESC LIMIT ?", (bot, chat_id, limit),
+        ).fetchall()
+        outgoing = conn.execute(
+            "SELECT * FROM outgoing WHERE bot = ? AND chat_id = ? "
+            + ("" if show_deleted else "AND deleted = 0 ")
+            + "ORDER BY ts DESC LIMIT ?", (bot, chat_id, limit),
+        ).fetchall()
+        hidden = conn.execute(
+            "SELECT COUNT(*) FROM outgoing WHERE bot = ? AND chat_id = ? AND deleted = 1",
+            (bot, chat_id),
+        ).fetchone()[0]
+        user = conn.execute(
+            "SELECT user_id, username, first_name FROM events WHERE bot = ? AND chat_id = ? "
+            "ORDER BY id DESC LIMIT 1", (bot, chat_id),
+        ).fetchone()
+
+    items = [dict(r, dir="in", in_kind=r["kind"], kind="text") for r in incoming]
+    items += [dict(r, dir="out") for r in outgoing]
+    items.sort(key=lambda m: (m["ts"], m["dir"] == "out", m["id"]))
+    user = dict(user) if user else {"user_id": chat_id, "username": None, "first_name": None}
+    user["blocked"] = (user["user_id"] or chat_id) in blocked_ids()
+    return jsonify({
+        "bot": bot,
+        "chat_id": chat_id,
+        "user": user,
+        "messages": items[-limit:],
+        "hidden_deleted": hidden,
+    })
+
+
+_TG_FILE_LIMIT = 20 * 1024 * 1024  # Telegram bot API faylları 20 MB-a qədər verir
+_file_paths: dict = {}  # (bot, file_id) -> (file_path, vaxt)
+
+
+def _telegram_file_path(bot: str, token: str, file_id: str):
+    """file_id -> Telegram serverindəki fayl yolu (1 saat keşlənir)."""
+    cached = _file_paths.get((bot, file_id))
+    if cached and time.time() - cached[1] < 3000:
+        return cached[0], None
+    try:
+        data = requests.get(
+            f"https://api.telegram.org/bot{token}/getFile", params={"file_id": file_id}, timeout=20
+        ).json()
+    except Exception:  # noqa: BLE001 — xəta mətnində token ola bilər, göstərmirik
+        return None, "Telegram-a qoşulmaq alınmadı."
+    if not data.get("ok"):
+        desc = str(data.get("description", ""))
+        if "too big" in desc.lower():
+            return None, "too_big"
+        return None, desc or "Fayl tapılmadı."
+    path = data["result"]["file_path"]
+    _file_paths[(bot, file_id)] = (path, time.time())
+    return path, None
+
+
+@app.route("/media/<bot>/<path:file_id>")
+@login_required
+def media(bot, file_id):
+    """Botun göndərdiyi faylı Telegram-dan gətirib brauzerə ötürür (token gizli qalır)."""
+    if bot not in BOT_KEYS:
+        return jsonify({"ok": False, "error": "Naməlum bot"}), 404
+    with _db() as conn:
+        row = conn.execute(
+            "SELECT kind, mime, file_name, file_id = ? AS is_main FROM outgoing "
+            "WHERE bot = ? AND (file_id = ? OR thumb_file_id = ?) LIMIT 1",
+            (file_id, bot, file_id, file_id),
+        ).fetchone()
+    if not row:
+        return jsonify({"ok": False, "error": "Fayl tapılmadı"}), 404
+    token = bot_token(bot)
+    if not token:
+        return jsonify({"ok": False, "error": "Bot token-i yoxdur"}), 404
+
+    path, error = _telegram_file_path(bot, token, file_id)
+    if error == "too_big":
+        return jsonify({"ok": False, "error": "Telegram 20 MB-dan böyük faylları panelə vermir."}), 413
+    if error:
+        return jsonify({"ok": False, "error": error}), 502
+
+    headers = {"Range": request.headers["Range"]} if "Range" in request.headers else {}
+    try:
+        upstream = requests.get(
+            f"https://api.telegram.org/file/bot{token}/{path}", headers=headers, stream=True, timeout=(10, 60)
+        )
+    except Exception:  # noqa: BLE001
+        return jsonify({"ok": False, "error": "Telegram-a qoşulmaq alınmadı."}), 502
+
+    if row["is_main"]:
+        mime = row["mime"] or {"photo": "image/jpeg", "sticker": "image/webp"}.get(row["kind"])
+    else:
+        mime = "image/jpeg"  # video / audio örtüyü
+    out_headers = {
+        "Content-Type": mime or upstream.headers.get("Content-Type", "application/octet-stream"),
+        "Cache-Control": "private, max-age=3600",
+        "Accept-Ranges": upstream.headers.get("Accept-Ranges", "bytes"),
+    }
+    for h in ("Content-Length", "Content-Range"):
+        if h in upstream.headers:
+            out_headers[h] = upstream.headers[h]
+    if request.args.get("dl") == "1":
+        name = row["file_name"] or os.path.basename(path)
+        out_headers["Content-Disposition"] = f"attachment; filename*=UTF-8''{quote(name)}"
+    def body():
+        try:
+            yield from upstream.iter_content(64 * 1024)
+        finally:
+            upstream.close()
+
+    return Response(body(), status=upstream.status_code, headers=out_headers)
 
 
 @app.route("/api/system")

@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Söhbətlər{% endblock %}
+
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>Söhbətlər</h1>
+    <p class="sub">İstifadəçilərin yazdıqları və botların onlara göndərdiyi hər şey — video, mp3, şəkil, story.</p>
+  </div>
+</header>
+
+<section class="card chat-shell" id="shell">
+  <aside class="chat-side">
+    <div class="chat-side-head">
+      <div class="segmented" id="f-bot" role="group" aria-label="Bot filtri">
+        <button type="button" data-v="" class="on">Hamısı</button>
+        <button type="button" data-v="video_bot">Video</button>
+        <button type="button" data-v="avatar_bot">Avatar</button>
+        <button type="button" data-v="music_bot">Music</button>
+      </div>
+      <label class="search">
+        <svg class="i"><use href="#i-search"/></svg>
+        <input id="f-q" type="search" placeholder="Ad, @istifadəçi və ya ID">
+      </label>
+    </div>
+    <div class="chat-list" id="chat-list"></div>
+    <div class="empty small-empty" id="list-empty" hidden>
+      <svg class="i"><use href="#i-message"/></svg>
+      <b>Söhbət yoxdur</b>
+      <span>Botlara yazılan kimi burada görünəcək.</span>
+    </div>
+  </aside>
+
+  <div class="chat-main">
+    <div class="chat-placeholder" id="placeholder">
+      <svg class="i"><use href="#i-message"/></svg>
+      <b>Söhbət seç</b>
+      <span>Soldakı siyahıdan istifadəçini seç — yazışma burada açılacaq.</span>
+    </div>
+
+    <div class="chat-view" id="view" hidden>
+      <div class="chat-head">
+        <button class="icon-btn chat-back" id="back" type="button" aria-label="Geri">
+          <svg class="i"><use href="#i-back"/></svg>
+        </button>
+        <span class="uava" id="c-ava">?</span>
+        <div class="grow min0">
+          <div class="name" id="c-name"></div>
+          <div class="meta" id="c-meta"></div>
+        </div>
+        <label class="toggle" id="deleted-toggle" title="Bot sonradan sildiyi status mesajları (məs: ⏳ Yüklənir...)">
+          <input type="checkbox" id="show-deleted">
+          <span>Silinənlər <b id="hidden-count"></b></span>
+        </label>
+      </div>
+      <div class="chat-body" id="chat-body"></div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='chats.js') }}"></script>
+{% endblock %}

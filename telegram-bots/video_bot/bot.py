@@ -18,13 +18,13 @@ from yt_dlp.networking.impersonate import ImpersonateTarget
 from telegram import Update
 from telegram.constants import ChatAction
 from telegram.ext import (
-    Application,
     CommandHandler,
     ContextTypes,
     MessageHandler,
     filters,
 )
 
+from shared.outgoing import build_application
 from shared.db import (
     get_config,
     log_error,
@@ -206,7 +206,8 @@ def main() -> None:
             "və ya export VIDEO_BOT_TOKEN=\"...\""
         )
 
-    app = Application.builder().token(token).build()
+    # Göndərilən mesajlar da qeyd olunur (paneldə Söhbətlər)
+    app = build_application(token, "video_bot")
     # Web panel üçün bütün mesajları qeyd et (əsas məntiqdən əvvəl işləyir)
     app.add_handler(MessageHandler(filters.ALL, make_logger("video_bot")), group=-1)
     app.add_handler(CommandHandler("start", start))

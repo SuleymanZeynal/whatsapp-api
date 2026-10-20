@@ -15,6 +15,11 @@ _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB_PATH = os.environ.get("BOTS_DB") or os.path.join(_PROJECT_ROOT, "bots.db")
 
 
+def _now() -> str:
+    """UTC vaxt, millisaniyə ilə (sual və cavab eyni saniyədə olsa da sıra düzgün qalsın)."""
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+
+
 def _connect() -> sqlite3.Connection:
     conn = sqlite3.connect(DB_PATH, timeout=10)
     conn.row_factory = sqlite3.Row
@@ -61,6 +66,32 @@ def init_db() -> None:
             )
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS outgoing (
+                id            INTEGER PRIMARY KEY AUTOINCREMENT,
+                ts            TEXT NOT NULL,
+                bot           TEXT NOT NULL,
+                chat_id       INTEGER,
+                message_id    INTEGER,
+                kind          TEXT,          -- text | photo | video | audio | document | voice | animation ...
+                text          TEXT,          -- mətn və ya media altındakı yazı
+                file_id       TEXT,
+                file_name     TEXT,
+                mime          TEXT,
+                file_size     INTEGER,
+                width         INTEGER,
+                height        INTEGER,
+                duration      INTEGER,
+                thumb_file_id TEXT,
+                title         TEXT,
+                deleted       INTEGER DEFAULT 0,  -- bot sonra sildi (məs: "⏳ Yüklənir..." statusu)
+                edited_ts     TEXT,
+                UNIQUE (bot, chat_id, message_id)
+            )
+            """
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_outgoing_chat ON outgoing(bot, chat_id, ts)")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS errors (
@@ -166,7 +197,7 @@ def log_message(bot_name: str, message) -> None:
                 "(ts, bot, user_id, username, first_name, chat_id, kind, text, platform) "
                 "VALUES (?,?,?,?,?,?,?,?,?)",
                 (
-                    datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                    _now(),
                     bot_name,
                     getattr(user, "id", None),
                     getattr(user, "username", None),
@@ -279,3 +310,78 @@ def run_bot(app, bot_name: str) -> None:
 def clear_errors() -> None:
     with _connect() as conn:
         conn.execute("DELETE FROM errors")
+
+
+# ---------------------------------------------------------------------------
+# Botun göndərdiyi mesajlar (web paneldə "Söhbətlər")
+# ---------------------------------------------------------------------------
+_MEDIA_KINDS = ("photo", "video", "audio", "document", "voice", "animation", "video_note", "sticker")
+
+
+def _media_fields(msg: dict) -> dict:
+    """Telegram Message JSON-undan media məlumatını çıxarır."""
+    for kind in _MEDIA_KINDS:
+        media = msg.get(kind)
+        if not media:
+            continue
+        if kind == "photo":  # ölçülər siyahısı — ən böyüyü sonuncudur
+            media = media[-1]
+        thumb = media.get("thumbnail") or media.get("thumb") or {}
+        return {
+            "kind": kind,
+            "file_id": media.get("file_id"),
+            "file_name": media.get("file_name"),
+            "mime": media.get("mime_type") or ("image/jpeg" if kind == "photo" else None),
+            "file_size": media.get("file_size"),
+            "width": media.get("width"),
+            "height": media.get("height"),
+            "duration": media.get("duration"),
+            "thumb_file_id": thumb.get("file_id"),
+            "title": " — ".join(x for x in (media.get("performer"), media.get("title")) if x) or None,
+        }
+    return {"kind": "text"}
+
+
+def log_outgoing(bot_name: str, msg: dict, edited: bool = False) -> None:
+    """Botun göndərdiyi (və ya redaktə etdiyi) mesajı yazır. Heç vaxt xəta atmır."""
+    try:
+        chat_id = (msg.get("chat") or {}).get("id")
+        message_id = msg.get("message_id")
+        if chat_id is None or message_id is None:
+            return
+        row = {
+            "ts": _now(),
+            "bot": bot_name,
+            "chat_id": chat_id,
+            "message_id": message_id,
+            "text": msg.get("text") or msg.get("caption"),
+            "edited_ts": _now() if edited else None,
+            **_media_fields(msg),
+        }
+        cols = ", ".join(row)
+        marks = ", ".join("?" for _ in row)
+        # Redaktədə: mətn yenilənir, media məlumatı (yoxdursa) əvvəlki kimi qalır
+        updates = ", ".join(
+            f"{c} = COALESCE(excluded.{c}, outgoing.{c})"
+            for c in row if c not in ("ts", "bot", "chat_id", "message_id", "kind")
+        )
+        with _connect() as conn:
+            conn.execute(
+                f"INSERT INTO outgoing ({cols}) VALUES ({marks}) "
+                f"ON CONFLICT(bot, chat_id, message_id) DO UPDATE SET {updates}, "
+                f"kind = CASE WHEN excluded.kind = 'text' THEN outgoing.kind ELSE excluded.kind END",
+                list(row.values()),
+            )
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def mark_outgoing_deleted(bot_name: str, chat_id, message_ids) -> None:
+    try:
+        with _connect() as conn:
+            conn.executemany(
+                "UPDATE outgoing SET deleted = 1 WHERE bot = ? AND chat_id = ? AND message_id = ?",
+                [(bot_name, chat_id, mid) for mid in message_ids],
+            )
+    except Exception:  # noqa: BLE001
+        pass

@@ -22,13 +22,13 @@ from datetime import datetime, timezone
 from telegram import InputMediaPhoto, InputMediaVideo, Update
 from telegram.constants import ChatAction
 from telegram.ext import (
-    Application,
     CommandHandler,
     ContextTypes,
     MessageHandler,
     filters,
 )
 
+from shared.outgoing import build_application
 from shared.db import (
     get_config,
     log_error,
@@ -236,7 +236,8 @@ def main() -> None:
             "və ya export AVATAR_BOT_TOKEN=\"...\""
         )
 
-    app = Application.builder().token(token).build()
+    # Göndərilən mesajlar da qeyd olunur (paneldə Söhbətlər)
+    app = build_application(token, "avatar_bot")
     app.add_handler(MessageHandler(filters.ALL, make_logger("avatar_bot")), group=-1)
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("tiktok", cmd_tiktok))

@@ -113,7 +113,9 @@ function rowHtml(e) {
   return `<tr class="${e.blocked ? "is-blocked" : ""}">
     <td class="c-user"><div class="user">
       <span class="uava" style="--hue:${hue}">${esc(initial)}</span>
-      <div class="min0"><div class="name">${esc(display)}${e.blocked ? '<span class="tag danger">bloklu</span>' : ""}</div>
+      <div class="min0"><div class="name">${e.chat_id
+        ? `<a class="name-link" href="/chats?bot=${esc(e.bot)}&chat=${e.chat_id}" title="Söhbəti aç">${esc(display)}</a>`
+        : esc(display)}${e.blocked ? '<span class="tag danger">bloklu</span>' : ""}</div>
       <div class="meta">${meta.join(" · ")}</div></div></div></td>
     <td class="c-bot"><span class="pill ${b.cls}">${icon(b.icon)}${esc(b.label)}</span></td>
     <td class="c-kind"><span class="pill kind-${esc(e.kind)}">${esc(KINDS[e.kind] || e.kind)}</span></td>
