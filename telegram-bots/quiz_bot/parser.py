@@ -14,7 +14,8 @@ Düzgün cavab bu yollarla tapılır (hansı varsa):
 Variantı olmayan, amma "Cavab: 42" yazılmış sual — açıq tipli sual sayılır.
 "Read the text and answer questions 5-8" kimi oxu mətnləri həmin suallara əlavə olunur.
 
-Skan edilmiş (şəkil) PDF-lərdə mətn yoxdur — onları əvvəlcə OCR etmək lazımdır.
+Skan edilmiş (şəkil) PDF-lərdə mətn yoxdur — onlar OCR ilə oxunur (quiz_bot/ocr.py):
+hər sual səhifədən ŞƏKİL kimi kəsilir, istifadəçi onu olduğu kimi görür.
 """
 
 import hashlib
@@ -50,6 +51,8 @@ class Question:
     correct_text: str = None     # açıq tipli sualın cavabı
     passage: str = None          # oxu mətni (varsa)
     issues: list = field(default_factory=list)
+    image: bytes = None          # skan PDF: sual səhifədən kəsilmiş şəkil kimi
+    instruction: str = None      # skan PDF: bölmənin təlimatı (məs: "Qanunauyğunluğu müəyyən edin...")
 
     @property
     def is_open(self) -> bool:
@@ -66,6 +69,8 @@ class Question:
 
     def fingerprint(self) -> str:
         """Təkrar sualları tanımaq üçün (boşluq və hərf ölçüsündən asılı deyil)."""
+        if self.image:
+            return hashlib.sha1(self.image).hexdigest()
         norm = " ".join((self.text + "|" + "|".join(self.options)).casefold().split())
         return hashlib.sha1(norm.encode()).hexdigest()
 
@@ -77,6 +82,7 @@ class ParseResult:
     chars: int = 0
     key_found: int = 0
     warnings: list = field(default_factory=list)
+    ocr: bool = False
 
     @property
     def scanned(self) -> bool:
@@ -315,16 +321,39 @@ def parse_text(text: str, first_is_correct: bool = False) -> ParseResult:
     return result
 
 
-def parse_pdf(data: bytes, first_is_correct: bool = False) -> ParseResult:
+def parse_pdf(data: bytes, first_is_correct: bool = False, ocr_mode: str = "auto",
+              tesseract: str = None, progress=None) -> ParseResult:
+    """
+    ocr_mode: "auto" — mətn yoxdursa (skan PDF) OCR ilə şəkil-suallar; "force" — həmişə şəkil;
+    "off" — yalnız mətn.
+    """
     text, pages = extract_text(data)
+    scanned = len(text.strip()) < 40 * max(pages, 1)
+    if ocr_mode == "force" or (ocr_mode == "auto" and scanned):
+        from quiz_bot import ocr
+
+        info = ocr.status(tesseract)
+        if not info["ok"]:
+            result = ParseResult(questions=[], pages=pages, chars=len(text.strip()))
+            result.warnings.append(
+                "Bu PDF skan edilmiş (şəkil) PDF-dir — oxumaq üçün OCR (Tesseract) lazımdır, amma tapılmadı"
+                f" ({info['error']}). Panel → Testlər → OCR bölməsində necə quraşdırılacağı yazılıb."
+            )
+            return result
+        found, pages = ocr.extract(data, tesseract, progress)
+        result = ParseResult(questions=[], pages=pages, chars=len(text.strip()), ocr=True)
+        for iq in found:
+            q = Question(num=iq.num, text=iq.text, options=iq.options, image=iq.image, instruction=iq.instruction)
+            if q.options and first_is_correct:
+                q.correct = 0
+            result.questions.append(q)
+        if not found:
+            result.warnings.append("OCR səhifələrdə sual tapmadı (suallar \"1.\" kimi nömrələnməli, variantlar \"A)\" ilə).")
+        return result
+
     result = parse_text(text, first_is_correct)
     result.pages = pages
     result.chars = len(text.strip())
-    if result.scanned:
-        result.warnings.append(
-            "PDF-də mətn demək olar ki, yoxdur — çox güman ki, skan edilmiş (şəkil) PDF-dir. "
-            "Onu əvvəlcə OCR ilə mətnə çevirmək lazımdır."
-        )
-    elif not result.questions:
+    if not result.questions:
         result.warnings.append("Sual tapılmadı — PDF-in formatı tanınmadı (suallar \"1.\" və ya \"1)\" ilə başlamalıdır).")
     return result

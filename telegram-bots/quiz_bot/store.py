@@ -4,11 +4,15 @@ test sessiyaları və istifadəçilərin cavabları.
 """
 
 import json
+import os
 import random
 import re
 import time
 
-from shared.db import _connect, get_config, init_db, set_config
+from shared.db import _PROJECT_ROOT, _connect, get_config, init_db, set_config
+
+# Skan PDF-lərdən kəsilmiş sual şəkilləri (bazada yalnız fayl adı saxlanılır)
+IMAGES_DIR = os.environ.get("QUIZ_IMAGES_DIR") or os.path.join(_PROJECT_ROOT, "quiz_images")
 
 DEFAULT_SUBJECTS = [
     # açar, ad, emoji, tam testdə sual sayı (DİM magistratura formatı)
@@ -87,6 +91,13 @@ def init() -> None:
             CREATE INDEX IF NOT EXISTS idx_quiz_answers_user ON quiz_answers(user_id, question_id);
             """
         )
+        # Sonradan əlavə olunan sütunlar: şəkilli suallar (skan PDF)
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(quiz_questions)")}
+        for column in ("image", "tg_file_id", "instruction"):
+            if column not in columns:
+                conn.execute(f"ALTER TABLE quiz_questions ADD COLUMN {column} TEXT")
+        if "msg_photo" not in {row[1] for row in conn.execute("PRAGMA table_info(quiz_sessions)")}:
+            conn.execute("ALTER TABLE quiz_sessions ADD COLUMN msg_photo INTEGER DEFAULT 0")
         if not conn.execute("SELECT 1 FROM quiz_subjects LIMIT 1").fetchone():
             conn.executemany(
                 "INSERT INTO quiz_subjects (key, name, emoji, exam_count, position) VALUES (?,?,?,?,?)",
@@ -173,7 +184,7 @@ def validate(text, options, correct, correct_text) -> list:
         if correct is None or not 0 <= correct < len(options):
             issues.append("düzgün cavab tapılmadı")
     elif not (correct_text or "").strip():
-        issues.append("variant və ya cavab yoxdur")
+        issues.append("açıq tipli — cavab yazılmayıb")
     return issues
 
 
@@ -194,20 +205,29 @@ def save_parsed(subject_key: str, filename: str, result) -> dict:
                            (subject_key, filename, now))
         source_id = cur.lastrowid
         for q in result.questions:
-            issues = validate(q.text, q.options, q.correct, q.correct_text)
+            issues = validate(q.text or ("şəkil" if q.image else ""), q.options, q.correct, q.correct_text)
+            fingerprint = q.fingerprint()
+            image_name = None
+            if getattr(q, "image", None):
+                image_name = f"{fingerprint}.png"
             try:
                 conn.execute(
                     "INSERT INTO quiz_questions (subject, source_id, num, text, passage, options, correct, "
-                    "correct_text, fingerprint, issues, active, created) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                    "correct_text, fingerprint, issues, active, created, image, instruction) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (subject_key, source_id, q.num, q.text, q.passage, json.dumps(q.options, ensure_ascii=False),
-                     q.correct, q.correct_text, q.fingerprint(), json.dumps(issues, ensure_ascii=False),
-                     1, now),
+                     q.correct, q.correct_text, fingerprint, json.dumps(issues, ensure_ascii=False),
+                     1, now, image_name, getattr(q, "instruction", None)),
                 )
             except Exception as exc:  # noqa: BLE001
                 if "UNIQUE" not in str(exc):
                     raise
                 skipped += 1
                 continue
+            if image_name:
+                os.makedirs(IMAGES_DIR, exist_ok=True)
+                with open(os.path.join(IMAGES_DIR, image_name), "wb") as fh:
+                    fh.write(q.image)
             added += 1
             if issues:
                 problems += 1
@@ -234,7 +254,7 @@ def questions_by_ids(ids) -> dict:
     return {r["id"]: _row(r) for r in rows}
 
 
-def list_questions(subject_key=None, query="", problems_only=False, offset=0, limit=50):
+def list_questions(subject_key=None, query="", problems_only=False, offset=0, limit=50, oldest_first=False):
     where, params = [], []
     if subject_key:
         where.append("subject = ?")
@@ -248,7 +268,8 @@ def list_questions(subject_key=None, query="", problems_only=False, offset=0, li
     with _connect() as conn:
         total = conn.execute(f"SELECT COUNT(*) FROM quiz_questions{sql}", params).fetchone()[0]
         rows = conn.execute(
-            f"SELECT * FROM quiz_questions{sql} ORDER BY id DESC LIMIT ? OFFSET ?", params + [limit, offset]
+            f"SELECT * FROM quiz_questions{sql} ORDER BY id {'ASC' if oldest_first else 'DESC'} LIMIT ? OFFSET ?",
+            params + [limit, offset]
         ).fetchall()
     return total, [_row(r) for r in rows]
 
@@ -261,7 +282,9 @@ def update_question(qid: int, **fields) -> dict:
     if "options" in fields:
         fields["options"] = json.dumps(fields["options"], ensure_ascii=False)
     fields["issues"] = json.dumps(
-        validate(merged["text"], merged["options"], merged["correct"], merged["correct_text"]), ensure_ascii=False
+        validate(merged["text"] or ("şəkil" if merged.get("image") else ""), merged["options"],
+                 merged["correct"], merged["correct_text"]),
+        ensure_ascii=False,
     )
     cols = ", ".join(f"{k} = ?" for k in fields)
     with _connect() as conn:
@@ -269,8 +292,32 @@ def update_question(qid: int, **fields) -> dict:
     return question(qid)
 
 
+def image_path(q: dict):
+    """Sual şəklinin diskdəki yolu (yoxdursa None)."""
+    if not q or not q.get("image"):
+        return None
+    path = os.path.join(IMAGES_DIR, os.path.basename(q["image"]))
+    return path if os.path.isfile(path) else None
+
+
+def set_file_id(qid: int, file_id: str) -> None:
+    """Telegram-a bir dəfə yüklənmiş şəklin file_id-si — növbəti dəfə yenidən yüklənmir."""
+    with _connect() as conn:
+        conn.execute("UPDATE quiz_questions SET tg_file_id = ? WHERE id = ?", (file_id, qid))
+
+
+def _remove_images(rows) -> None:
+    for (name,) in rows:
+        if name:
+            try:
+                os.remove(os.path.join(IMAGES_DIR, os.path.basename(name)))
+            except OSError:
+                pass
+
+
 def delete_question(qid: int) -> None:
     with _connect() as conn:
+        _remove_images(conn.execute("SELECT image FROM quiz_questions WHERE id = ?", (qid,)).fetchall())
         conn.execute("DELETE FROM quiz_questions WHERE id = ?", (qid,))
 
 
@@ -285,6 +332,7 @@ def sources() -> list:
 
 def delete_source(source_id: int) -> int:
     with _connect() as conn:
+        _remove_images(conn.execute("SELECT image FROM quiz_questions WHERE source_id = ?", (source_id,)).fetchall())
         n = conn.execute("DELETE FROM quiz_questions WHERE source_id = ?", (source_id,)).rowcount
         conn.execute("DELETE FROM quiz_sources WHERE id = ?", (source_id,))
     return n

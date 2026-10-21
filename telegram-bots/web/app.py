@@ -24,6 +24,7 @@ import secrets
 import sqlite3
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime, timedelta, timezone
 from functools import wraps
@@ -40,6 +41,7 @@ from flask import (
     request,
     session,
     url_for,
+    send_file,
 )
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -959,6 +961,32 @@ def api_quiz_add_subject():
     return jsonify({"ok": True, "key": key})
 
 
+# PDF-in oxunması (xüsusən OCR) uzun çəkə bilər — fonda işləyir, panel irəliləyişi soruşur
+_QUIZ_JOBS: dict = {}
+
+
+def _quiz_job(job_id, data, filename, subj, first_is_correct, ocr_mode):
+    job = _QUIZ_JOBS[job_id]
+
+    def progress(page, pages):
+        job.update(page=page, pages=pages)
+
+    try:
+        result = quiz_parser.parse_pdf(data, first_is_correct, ocr_mode, get_config("tesseract_cmd"), progress)
+        if not result.questions:
+            job.update(state="error", error=" ".join(result.warnings) or "Sual tapılmadı.")
+            return
+        stats = _quiz().save_parsed(subj["key"], filename, result)
+        issues = stats.pop("problem_list")[:50]
+        job.update(state="done", result={
+            **stats, "pages": result.pages, "found": len(result.questions), "ocr": result.ocr,
+            "key_found": result.key_found, "warnings": result.warnings, "issues": issues,
+        })
+    except Exception as exc:  # noqa: BLE001
+        log_error("quiz_bot", f"PDF oxunmadı: {clean_error(exc)}", context=f"Panel: {filename}")
+        job.update(state="error", error=f"PDF oxunmadı: {clean_error(exc)}")
+
+
 @app.route("/api/quiz/upload", methods=["POST"])
 @login_required
 def api_quiz_upload():
@@ -972,19 +1000,48 @@ def api_quiz_upload():
     data = upload.read()
     if not data.startswith(b"%PDF"):
         return jsonify({"ok": False, "error": "Bu fayl PDF deyil."}), 400
-    try:
-        result = quiz_parser.parse_pdf(data, request.form.get("mode") == "a")
-    except Exception as exc:  # noqa: BLE001
-        log_error("quiz_bot", f"PDF oxunmadı: {clean_error(exc)}", context=f"Panel: {upload.filename}")
-        return jsonify({"ok": False, "error": f"PDF oxunmadı: {clean_error(exc)}"}), 400
-    if not result.questions:
-        return jsonify({"ok": False, "error": " ".join(result.warnings) or "Sual tapılmadı."}), 400
-    stats = store.save_parsed(subj["key"], upload.filename, result)
-    issues = stats.pop("problem_list")[:50]
-    return jsonify({
-        "ok": True, **stats, "pages": result.pages, "found": len(result.questions),
-        "key_found": result.key_found, "warnings": result.warnings, "issues": issues,
-    })
+    for old in [k for k, j in _QUIZ_JOBS.items() if time.time() - j["created"] > 3600]:
+        _QUIZ_JOBS.pop(old, None)
+    job_id = secrets.token_hex(8)
+    _QUIZ_JOBS[job_id] = {"state": "running", "page": 0, "pages": 0, "created": time.time(), "filename": upload.filename}
+    ocr_mode = "force" if request.form.get("images") == "1" else "auto"
+    threading.Thread(target=_quiz_job, daemon=True,
+                     args=(job_id, data, upload.filename, subj, request.form.get("mode") == "a", ocr_mode)).start()
+    return jsonify({"ok": True, "job": job_id})
+
+
+@app.route("/api/quiz/jobs/<job_id>")
+@login_required
+def api_quiz_job(job_id):
+    job = _QUIZ_JOBS.get(job_id)
+    if not job:
+        return jsonify({"ok": False, "error": "Yükləmə tapılmadı."}), 404
+    return jsonify({"ok": True, **{k: v for k, v in job.items() if k != "created"}})
+
+
+@app.route("/api/quiz/image/<int:qid>")
+@login_required
+def api_quiz_image(qid):
+    path = _quiz().image_path(_quiz().question(qid))
+    if not path:
+        return jsonify({"ok": False, "error": "Şəkil tapılmadı."}), 404
+    return send_file(path, mimetype="image/png", max_age=3600)
+
+
+@app.route("/api/quiz/ocr", methods=["GET", "POST"])
+@login_required
+def api_quiz_ocr():
+    from quiz_bot import ocr
+
+    if request.method == "POST":
+        path = (request.form.get("path") or "").strip().strip('"')
+        exe = os.path.join(path, "tesseract.exe" if os.name == "nt" else "tesseract") if os.path.isdir(path) else path
+        if path and not os.path.isfile(exe):
+            return jsonify({"ok": False, "error": "Bu yolda tesseract tapılmadı."}), 400
+        set_config("tesseract_cmd", path)
+    info = ocr.status(get_config("tesseract_cmd"))
+    info["configured"] = get_config("tesseract_cmd") or ""
+    return jsonify(info | {"ok": True, "ready": info["ok"]})
 
 
 @app.route("/api/quiz/questions")
@@ -995,7 +1052,8 @@ def api_quiz_questions():
         (request.args.get("q") or "").strip(),
         request.args.get("problems") == "1",
         offset=max(0, int(request.args.get("offset", 0) or 0)),
-        limit=30,
+        limit=min(200, int(request.args.get("limit", 30) or 30)),
+        oldest_first=request.args.get("order") == "asc",
     )
     return jsonify({"total": total, "items": items})
 
@@ -1013,6 +1071,13 @@ def api_quiz_question_update(qid):
     if "options" in body:
         options = [str(o).strip() for o in body["options"] if str(o).strip()][:5]
         fields["options"] = options
+    if "option_count" in body:  # şəkilli sual: variant sayı (hərflər şəklin içindədir)
+        count = max(0, min(5, int(body["option_count"])))
+        current = store.question(qid) or {}
+        texts = (current.get("options") or [])[:count]
+        fields["options"] = texts + list("ABCDE"[len(texts):count])
+        if count == 0:
+            fields["correct"] = None
     if "correct" in body:
         fields["correct"] = None if body["correct"] in (None, "") else int(body["correct"])
     if "correct_text" in body:

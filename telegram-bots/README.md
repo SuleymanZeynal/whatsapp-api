@@ -221,21 +221,43 @@ hazır test verir.
 1. Panel → **Testlər** → PDF-i seç, fənni seç → **Yüklə və sualları çıxar**.
    Və ya: paneldə **Adminlər** sahəsinə öz Telegram ID-ni yaz (bota `/id` yazanda görünür) və PDF-i
    birbaşa bota göndər.
-2. Düzgün cavab PDF-də necə yazılıb:
+2. Düzgün cavab PDF-də necə yazılıb (skan PDF-lərdə cavab yoxdur — 3-cü addıma bax):
    - **🔎 Avtomatik tap** — PDF-in sonunda «Cavablar» açarı (`1-A 2-C…` və ya cədvəl), sualın altında
      `Cavab: C` / `Düzgün cavab: C`, variantın yanında `*`, `+`, `✓`
    - **🅰️ Həmişə A** — test bankında düzgün cavab həmişə birinci variantdırsa (DİM banklarında çox olur)
-3. Cavabı tapılmayan və ya variantı əskik suallar **testə düşmür** — paneldə «Yalnız problemlilər»
-   filtri ilə tapıb düzəlt (mətn, variantlar, düzgün cavab redaktə olunur).
+3. Cavabı tapılmayan suallar **testə düşmür** — **⚡ Cavabları işarələ** düyməsi ilə hamısını ardıcıl
+   işarələ (və ya «Yalnız problemlilər» filtri ilə tapıb redaktə et).
 
 Tanınan format: suallar `12.` / `12)` ilə, variantlar `A)` / `A.` / `a)` ilə başlayır (ayrı sətirlərdə və ya
 bir sətirdə). Variantsız, amma `Cavab: 42` olan sual — açıq tipli sual (istifadəçi cavabı yazır).
 İngilis dilində «Read the text and answer questions 5-8» mətni həmin suallara əlavə olunur.
 Eyni sual ikinci dəfə yüklənsə təkrar sayılıb buraxılır.
 
-> ⚠️ Skan edilmiş (şəkil) PDF-lərdə mətn yoxdur — onları əvvəlcə OCR ilə mətnə çevir
-> (məs: Adobe Acrobat, ilovepdf.com → OCR). Çox mürəkkəb tərtibatlı PDF-lərdə (cədvəllər, iki sütun)
-> bəzi suallar səhv bölünə bilər — yükləmədən sonra problemli sualları paneldə yoxla.
+#### 📷 Skan edilmiş (şəkil) PDF-lər — məs: kitabdan çıxarılmış səhifələr
+Belə PDF-lərdə mətn yoxdur, məntiq suallarında isə simvollar, kəsrlər, cədvəllər var. Bot onları
+**OCR (Tesseract)** ilə oxuyur və hər sualı səhifədən **şəkil kimi kəsir** — istifadəçi sualı
+kitabdakı kimi görür, A–E düyməsi ilə cavab verir. İki sütunlu səhifələr, sütundan-sütuna
+(səhifədən-səhifəyə) keçən suallar, cədvəl/diaqramlı suallar düzgün kəsilir; başlıq və altbilgi
+(loqo, telefon, səhifə nömrəsi) şəklə düşmür. 20 səhifəlik PDF ~1–2 dəqiqəyə oxunur.
+
+Belə kitablarda düzgün cavab olmur — **⚡ Cavabları işarələ** pəncərəsində tez işarələ:
+sual şəkli böyük görünür, **A–E** (və ya klaviaturada A–E / 1–5) bas → avtomatik növbəti sual.
+Variantsız suallar (məs: «düzgün nömrələri seçin», «Match the words») açıq tiplidir — cavabı
+`1,3,5` və ya `1-c, 2-a, 3-b` kimi yaz; istifadəçi `135` və ya `1c 2a 3b` yazsa da düz sayılır
+(sıra və ayırıcılar fərq etmir). Sual yox, səhv kəsilmiş hissədirsə — «Sual deyil — sil».
+
+**OCR quraşdırması (bir dəfə):**
+- Windows: `winget install UB-Mannheim.TesseractOCR` (və ya [UB Mannheim quraşdırıcısı](https://github.com/UB-Mannheim/tesseract/wiki))
+- Azərbaycan dili (istəyə bağlı, paneldə mətn axtarışı üçün): [aze.traineddata](https://github.com/tesseract-ocr/tessdata_fast/raw/main/aze.traineddata)
+  faylını `C:\Program Files\Tesseract-OCR\tessdata` qovluğuna at
+- Ubuntu: `sudo apt install tesseract-ocr tesseract-ocr-aze`
+- Panel → **Testlər** → OCR sətri yaşıldırsa, hazırdır. Tesseract tapılmırsa, yolunu orada yaz.
+
+Sual şəkilləri `quiz_images/` qovluğunda saxlanılır (bir sual ~20 KB). Telegram-a hər şəkil bir dəfə
+yüklənir, sonra təkrar göndərilmir.
+
+> ⚠️ Çox mürəkkəb tərtibatlı PDF-lərdə bəzi suallar səhv bölünə bilər — yükləmədən sonra
+> «⚡ Cavabları işarələ» zamanı hər sual onsuz da gözünün qabağından keçir.
 
 BotFather üçün komandalar:
 ```

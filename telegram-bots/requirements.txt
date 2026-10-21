@@ -6,3 +6,5 @@ requests>=2.31
 Flask>=3.0
 Pillow>=10.0           # safety_bot: marşrut xəritəsi
 pypdf>=4.0             # quiz_bot: PDF test banklarından sual çıxarmaq
+pypdfium2>=4.0         # quiz_bot: skan PDF səhifələrini şəklə çevirmək
+pytesseract>=0.3.10    # quiz_bot: OCR (Tesseract proqramı ayrıca quraşdırılır)
