@@ -37,6 +37,16 @@ pip install -r requirements.txt
 [@BotFather](https://t.me/BotFather)-da `/newbot` ilə **hər bot üçün ayrı bot** yarat
 (hər biri üçün ayrı token alacaqsan).
 
+**Profil şəkilləri** hazırdır — `assets/avatars/` qovluğunda (1024×1024 PNG, redaktə üçün SVG):
+@BotFather → `/setuserpic` → botu seç → uyğun şəkli **foto kimi** göndər.
+
+| Bot | Şəkil |
+|-----|-------|
+| Video bot | `assets/avatars/video_bot.png` |
+| Avatar bot | `assets/avatars/avatar_bot.png` |
+| Music bot | `assets/avatars/music_bot.png` |
+| Safety bot | `assets/avatars/safety_bot.png` |
+
 ## 4️⃣ İşə sal
 
 ### 🅰️ Ən asan yol — hər şey paneldən (export lazım DEYİL, Windows üçün ideal)
