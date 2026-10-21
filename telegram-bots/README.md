@@ -1,6 +1,6 @@
 # 🤖 Telegram Botlar Platforması
 
-Bir layihədə **4 ayrı Telegram botu**:
+Bir layihədə **5 ayrı Telegram botu**:
 
 | Bot | Qovluq | İş |
 |-----|--------|-----|
@@ -8,6 +8,7 @@ Bir layihədə **4 ayrı Telegram botu**:
 | 🖼️ **Avatar bot** | `avatar_bot/` | TikTok/Instagram **profil şəkli Full HD** + Instagram **story-lərinə anonim baxış** |
 | 🎵 **Music bot** | `music_bot/` | YouTube-dan **MP3** yükləyir — həm tək link, həm də **bütün pleylist** |
 | 🛡 **Safety bot** (Evə çatdım) | `safety_bot/` | Yola çıxanı izləyir — vaxtında çatmasa, cavab verməsə və ya SOS bassa **yaxınlarına son lokasiyası ilə xəbər verir** |
+| 🎓 **Quiz bot** (Magistr Test) | `quiz_bot/` | **PDF test banklarından** sualları çıxarıb magistratura testi verir — Məntiq, İnformatika, İngilis dili; imtahan və məşq rejimi |
 | 📊 **Web panel** | `web/` | Botlara yazılan **bütün mesaj, komanda və linkləri** canlı izləyir |
 
 Ortaq kod `shared/` qovluğundadır. Bütün mesajlar `bots.db` (SQLite) bazasında saxlanılır.
@@ -46,6 +47,7 @@ pip install -r requirements.txt
 | Avatar bot | `assets/avatars/avatar_bot.png` |
 | Music bot | `assets/avatars/music_bot.png` |
 | Safety bot | `assets/avatars/safety_bot.png` |
+| Quiz bot | `assets/avatars/quiz_bot.png` |
 
 ## 4️⃣ İşə sal
 
@@ -69,6 +71,7 @@ export VIDEO_BOT_TOKEN="video_botun_tokeni"
 export AVATAR_BOT_TOKEN="avatar_botun_tokeni"
 export MUSIC_BOT_TOKEN="music_botun_tokeni"
 export SAFETY_BOT_TOKEN="safety_botun_tokeni"
+export QUIZ_BOT_TOKEN="quiz_botun_tokeni"
 
 python run_all.py          # bütün botlar + panel birlikdə
 ```
@@ -80,6 +83,7 @@ python -m video_bot.bot
 python -m avatar_bot.bot
 python -m music_bot.bot
 python -m safety_bot.bot
+python -m quiz_bot.bot
 ```
 
 > ⚠️ Bir metodu seç: ya paneldən başlat, ya da `run_all.py` ilə — ikisini
@@ -197,6 +201,52 @@ komek - ℹ️ Necə işləyir
 
 ---
 
+### 🎓 Quiz bot — Magistr Test
+Magistraturaya hazırlıq: sən PDF test bankını yükləyirsən, bot sualları çıxarır və istifadəçiyə
+hazır test verir.
+
+**İstifadəçi üçün:**
+- **📝 Tam magistr testi** — əsl imtahan kimi: Məntiq 50 + İnformatika 25 + İngilis dili 25 sual, 180 dəqiqə
+  (DİM-in 2021 formatı; say və vaxt paneldə dəyişilir). Cavablar sonda, sualı keçib geri qayıtmaq,
+  cavabı dəyişmək olar; vaxt bitəndə test özü bitir.
+- **📚 Fənn üzrə test** — 10/20/30/50 sual; **🎯 məşq** (hər cavabdan sonra düz/səhv və düzgün cavab)
+  və ya **⏱ imtahan** rejimi.
+- **🔁 Səhvlərim** — səhv cavab verdiyin suallar yenidən; düz cavab verəndə siyahıdan çıxır.
+- **📊 Nəticələrim** — test sayı, orta və ən yaxşı nəticə, fənlər üzrə faiz.
+- Nəticədə fənlər üzrə bal, **🔍 Səhvlərə bax** — hər səhv sualın düzgün cavabı.
+- Variantların yeri hər dəfə qarışdırılır («A və B», «hamısı» kimi variantlar varsa — qarışdırılmır).
+- Bot istifadəçiyə əvvəlcə görmədiyi sualları verir.
+
+**Sual bankı (admin):**
+1. Panel → **Testlər** → PDF-i seç, fənni seç → **Yüklə və sualları çıxar**.
+   Və ya: paneldə **Adminlər** sahəsinə öz Telegram ID-ni yaz (bota `/id` yazanda görünür) və PDF-i
+   birbaşa bota göndər.
+2. Düzgün cavab PDF-də necə yazılıb:
+   - **🔎 Avtomatik tap** — PDF-in sonunda «Cavablar» açarı (`1-A 2-C…` və ya cədvəl), sualın altında
+     `Cavab: C` / `Düzgün cavab: C`, variantın yanında `*`, `+`, `✓`
+   - **🅰️ Həmişə A** — test bankında düzgün cavab həmişə birinci variantdırsa (DİM banklarında çox olur)
+3. Cavabı tapılmayan və ya variantı əskik suallar **testə düşmür** — paneldə «Yalnız problemlilər»
+   filtri ilə tapıb düzəlt (mətn, variantlar, düzgün cavab redaktə olunur).
+
+Tanınan format: suallar `12.` / `12)` ilə, variantlar `A)` / `A.` / `a)` ilə başlayır (ayrı sətirlərdə və ya
+bir sətirdə). Variantsız, amma `Cavab: 42` olan sual — açıq tipli sual (istifadəçi cavabı yazır).
+İngilis dilində «Read the text and answer questions 5-8» mətni həmin suallara əlavə olunur.
+Eyni sual ikinci dəfə yüklənsə təkrar sayılıb buraxılır.
+
+> ⚠️ Skan edilmiş (şəkil) PDF-lərdə mətn yoxdur — onları əvvəlcə OCR ilə mətnə çevir
+> (məs: Adobe Acrobat, ilovepdf.com → OCR). Çox mürəkkəb tərtibatlı PDF-lərdə (cədvəllər, iki sütun)
+> bəzi suallar səhv bölünə bilər — yükləmədən sonra problemli sualları paneldə yoxla.
+
+BotFather üçün komandalar:
+```
+test - 📝 Tam magistr testi
+fenn - 📚 Fənn üzrə test
+sehvler - 🔁 Səhvlərim
+netice - 📊 Nəticələrim
+stop - ⏹ Aktiv testi bitir
+komek - ℹ️ Kömək
+```
+
 ## 📊 Web Panel (izləmə)
 
 Botlara gələn hər mesaj, komanda və link avtomatik `bots.db`-yə yazılır.
@@ -241,6 +291,8 @@ Brauzerdə aç: **http://localhost:8080** (serverdə: `http://SERVER_IP:8080`)
     Sənin göndərdiklərin **ADMİN** nişanı ilə görünür, siyahıda "Siz:" yazılır.
     Söhbət hər 3 saniyədə özü yenilənir — istifadəçinin cavabı dərhal görünür.
   - İstifadəçi botu bloklayıbsa və ya botu heç başlatmayıbsa, panel bunu aydın yazır
+- 🎓 **Testlər** səhifəsi: PDF test banklarını yüklə, fənlər üzrə sual sayı, problemli sualları düzəlt,
+  tam testin quruluşu (hər fəndən neçə sual, vaxt), quiz botun adminləri, işlənmiş test statistikası.
 - ⚠️ **Xətalar** səhifəsi: botlarda baş verən hər xəta (kim, hansı mesajda, texniki
   detal) və **necə düzəltmək olar** təklifi. Yeni xəta olanda menyuda qırmızı nişan çıxır.
   Bot çökəndə (məs: səhv token) səbəbi də burada görünür.

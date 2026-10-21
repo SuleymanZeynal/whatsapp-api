@@ -5,6 +5,7 @@ const BOTS = {
   avatar_bot: { label: "Avatar", cls: "avatar", icon: "avatar" },
   music_bot: { label: "Music", cls: "music", icon: "music" },
   safety_bot: { label: "Safety", cls: "safety", icon: "shield" },
+  quiz_bot: { label: "Test", cls: "quiz", icon: "quiz" },
 };
 const KIND_LABEL = {
   photo: "📷 Şəkil", video: "🎬 Video", audio: "🎵 Audio", document: "📎 Fayl",

@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% block title %}Testlər{% endblock %}
+
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>Testlər</h1>
+    <p class="sub">Magistr test botu: PDF test banklarından suallar, fənlər və tam imtahanın quruluşu.</p>
+  </div>
+</header>
+
+<section class="kpis">
+  <div class="card kpi">
+    <span class="kpi-icon accent"><svg class="i"><use href="#i-book"/></svg></span>
+    <div><div class="kpi-val" id="k-ready">–</div><div class="kpi-label">Hazır sual</div></div>
+  </div>
+  <div class="card kpi">
+    <span class="kpi-icon danger"><svg class="i"><use href="#i-warn"/></svg></span>
+    <div><div class="kpi-val" id="k-problems">–</div><div class="kpi-label">Düzəliş lazımdır</div></div>
+  </div>
+  <div class="card kpi">
+    <span class="kpi-icon success"><svg class="i"><use href="#i-quiz"/></svg></span>
+    <div><div class="kpi-val" id="k-tests">–</div><div class="kpi-label">İşlənmiş test</div></div>
+  </div>
+  <div class="card kpi">
+    <span class="kpi-icon info"><svg class="i"><use href="#i-users"/></svg></span>
+    <div><div class="kpi-val" id="k-avg">–</div><div class="kpi-label">Orta nəticə</div></div>
+  </div>
+</section>
+
+<section class="grid-2">
+  <div class="card" id="upload-card">
+    <div class="card-head">
+      <div class="head-with-icon">
+        <span class="bot-icon quiz"><svg class="i"><use href="#i-upload"/></svg></span>
+        <div>
+          <h2>PDF test bankı yüklə</h2>
+          <p class="muted small">Suallar avtomatik çıxarılır, düzgün cavablar tapılır, təkrarlar buraxılır.</p>
+        </div>
+      </div>
+    </div>
+    <form id="upload-form" class="form" autocomplete="off">
+      <label class="dropzone" id="dropzone">
+        <input type="file" name="file" id="pdf-input" accept="application/pdf,.pdf" hidden>
+        <svg class="i"><use href="#i-file"/></svg>
+        <b id="drop-title">PDF faylını seç və ya bura at</b>
+        <span class="muted small" id="drop-sub">Suallar «1.» və ya «1)» ilə, variantlar «A)» ilə başlamalıdır</span>
+      </label>
+      <div class="upload-row">
+        <label class="field grow">
+          <span>Fənn</span>
+          <select class="select" name="subject" id="upload-subject"></select>
+        </label>
+        <div class="field">
+          <span>Düzgün cavab</span>
+          <div class="segmented" id="upload-mode" role="group" aria-label="Düzgün cavab">
+            <button type="button" data-v="auto" class="on" title="Cavab açarı, «Cavab: C», * işarəsi">🔎 Avtomatik tap</button>
+            <button type="button" data-v="a" title="Test bankında düzgün cavab həmişə birinci variantdır">🅰️ Həmişə A</button>
+          </div>
+        </div>
+      </div>
+      <button class="btn primary" type="submit" id="upload-btn" disabled>
+        <svg class="i"><use href="#i-upload"/></svg>Yüklə və sualları çıxar
+      </button>
+      <div class="upload-result" id="upload-result" hidden></div>
+    </form>
+    <details class="howto">
+      <summary>Hansı PDF formatları tanınır?</summary>
+      <ul>
+        <li>Suallar: <code>12. Sual…</code>, <code>12) Sual…</code>, variantlar: <code>A) …</code>, <code>A. …</code>, <code>a) …</code> — ayrı sətirlərdə və ya bir sətirdə</li>
+        <li>Düzgün cavab: PDF-in sonunda <b>«Cavablar»</b> açarı (<code>1-A 2-C …</code> və ya cədvəl), sualın altında <code>Cavab: C</code>, variantın yanında <code>*</code> / <code>+</code> / <code>✓</code></li>
+        <li>Test bankında düzgün cavab həmişə birinci yazılıbsa — <b>«Həmişə A»</b> seç (bot variantları özü qarışdırır)</li>
+        <li>Variantsız, amma <code>Cavab: 42</code> yazılmış sual — açıq tipli sual (istifadəçi cavabı yazır)</li>
+        <li>İngilis dili: <i>«Read the text and answer questions 5-8»</i> mətni həmin suallara əlavə olunur</li>
+        <li>Skan edilmiş (şəkil) PDF-lər tanınmır — əvvəlcə OCR ilə mətnə çevir</li>
+      </ul>
+    </details>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <div>
+        <h2>Tam magistr testi</h2>
+        <p class="muted small">Hər fəndən neçə sual düşsün (DİM formatı: 50 / 25 / 25, 180 dəq).</p>
+      </div>
+    </div>
+    <form id="settings-form" class="form" autocomplete="off">
+      <div class="subj-list" id="subj-list"></div>
+      <div class="subj-total muted small" id="subj-total"></div>
+      <label class="field">
+        <span>İmtahan vaxtı (dəqiqə)</span>
+        <div class="input-wrap"><svg class="i"><use href="#i-calendar"/></svg><input type="number" name="minutes" id="minutes" min="5" max="600"></div>
+        <small class="hint">Fənn üzrə imtahanlarda vaxt sual sayına nisbətdə hesablanır.</small>
+      </label>
+      <label class="field">
+        <span>Adminlər (Telegram ID)</span>
+        <div class="input-wrap mono"><svg class="i"><use href="#i-key"/></svg><input type="text" name="admins" id="admins" placeholder="123456789, 987654321"></div>
+        <small class="hint"><span>Adminlər PDF-i birbaşa bota göndərə bilir. ID-ni öyrənmək üçün bota <code>/id</code> yaz.</span></small>
+      </label>
+      <button class="btn primary" type="submit">Saxla</button>
+    </form>
+    <form id="subject-form" class="add-subject" autocomplete="off">
+      <input class="mini-input emoji" name="emoji" value="📘" maxlength="4" aria-label="Emoji">
+      <input class="mini-input grow" name="name" placeholder="Yeni fənn (məs: Rus dili)" maxlength="40" required>
+      <button class="btn secondary sm" type="submit"><svg class="i"><use href="#i-plus"/></svg>Əlavə et</button>
+    </form>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <h2>Yüklənmiş PDF-lər</h2>
+    <span class="muted small" id="sources-count"></span>
+  </div>
+  <div class="sources" id="sources"></div>
+</section>
+
+<section class="card" id="questions-card">
+  <div class="card-head">
+    <h2>Suallar</h2>
+    <div class="filters">
+      <div class="segmented" id="q-subject" role="group" aria-label="Fənn filtri"></div>
+      <label class="toggle"><input type="checkbox" id="q-problems"><span>Yalnız problemlilər</span></label>
+      <label class="search">
+        <svg class="i"><use href="#i-search"/></svg>
+        <input id="q-search" type="search" placeholder="Sualda axtar">
+      </label>
+    </div>
+  </div>
+  <div class="q-list" id="q-list"></div>
+  <div class="empty" id="q-empty" hidden>
+    <svg class="i"><use href="#i-book"/></svg>
+    <b>Sual yoxdur</b>
+    <span>PDF test bankı yüklə — suallar burada görünəcək.</span>
+  </div>
+  <div class="list-foot" id="q-foot" hidden>
+    <button class="btn ghost" type="button" id="q-more">Daha çox göstər</button>
+    <span class="muted small" id="q-count"></span>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='quiz.js') }}"></script>
+{% endblock %}

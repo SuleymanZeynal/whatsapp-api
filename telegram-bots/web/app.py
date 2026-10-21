@@ -50,13 +50,17 @@ from shared.db import (
     clear_errors,
     get_config,
     init_db,
+    log_error,
     log_outgoing,
     set_config,
     unblock_user,
 )
 from shared import instagram
 from shared.ffmpeg import ffmpeg_location, resolve
+from shared.utils import clean_error
 from shared.ytdlp import js_runtimes
+from quiz_bot import parser as quiz_parser
+from quiz_bot import store as quiz_store
 
 PORT = int(os.environ.get("PANEL_PORT", "8080"))
 
@@ -96,6 +100,14 @@ BOTS = [
         "cls": "safety",
         "desc": "«Evə çatdım»: yola çıxanı izləyir, çatmasa yaxınlarına xəbər verir",
         "env": ("SAFETY_BOT_TOKEN",),
+    },
+    {
+        "key": "quiz_bot",
+        "label": "Test",
+        "icon": "quiz",
+        "cls": "quiz",
+        "desc": "Magistr testləri: PDF test banklarından Məntiq, İnformatika, İngilis dili",
+        "env": ("QUIZ_BOT_TOKEN",),
     },
 ]
 BOT_KEYS = [b["key"] for b in BOTS]
@@ -313,6 +325,12 @@ def chats():
 @login_required
 def errors():
     return render_template("errors.html", active="errors")
+
+
+@app.route("/quiz")
+@login_required
+def quiz():
+    return render_template("quiz.html", active="quiz")
 
 
 @app.route("/settings")
@@ -880,6 +898,145 @@ def api_instagram_disconnect():
     set_config("instagram_username", "")
     instagram.forget_session()
     return jsonify({"ok": True})
+
+
+# ---------------------------------------------------------------------------
+# Testlər (quiz_bot): PDF test bankları, suallar, imtahan quruluşu
+# ---------------------------------------------------------------------------
+_quiz_ready = False
+
+
+def _quiz():
+    global _quiz_ready
+    if not _quiz_ready:
+        quiz_store.init()
+        _quiz_ready = True
+    return quiz_store
+
+
+@app.route("/api/quiz/summary")
+@login_required
+def api_quiz_summary():
+    store = _quiz()
+    return jsonify({
+        "subjects": store.subjects(),
+        "minutes": store.exam_minutes(),
+        "admins": sorted(store.admins()),
+        "stats": store.panel_stats(),
+        "sources": store.sources(),
+    })
+
+
+@app.route("/api/quiz/settings", methods=["POST"])
+@login_required
+def api_quiz_settings():
+    store = _quiz()
+    try:
+        minutes = int(request.form.get("minutes") or store.exam_minutes())
+    except ValueError:
+        return jsonify({"ok": False, "error": "Vaxt rəqəm olmalıdır."}), 400
+    if not 5 <= minutes <= 600:
+        return jsonify({"ok": False, "error": "Vaxt 5–600 dəqiqə arasında olmalıdır."}), 400
+    admin_ids = [int(x) for x in re.findall(r"\d{4,}", request.form.get("admins", ""))]
+    for subj in store.subjects():
+        raw = request.form.get(f"count_{subj['key']}")
+        if raw is not None:
+            if not raw.strip().isdigit() or int(raw) > 500:
+                return jsonify({"ok": False, "error": f"{subj['name']}: sual sayı 0–500 olmalıdır."}), 400
+            store.update_subject(subj["key"], exam_count=int(raw))
+    store.save_settings(minutes=minutes, admin_ids=admin_ids)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/quiz/subjects", methods=["POST"])
+@login_required
+def api_quiz_add_subject():
+    name = (request.form.get("name") or "").strip()
+    if not 2 <= len(name) <= 40:
+        return jsonify({"ok": False, "error": "Fənnin adı 2–40 simvol olmalıdır."}), 400
+    emoji = (request.form.get("emoji") or "📘").strip()[:4]
+    key = _quiz().add_subject(name, emoji)
+    return jsonify({"ok": True, "key": key})
+
+
+@app.route("/api/quiz/upload", methods=["POST"])
+@login_required
+def api_quiz_upload():
+    store = _quiz()
+    upload = request.files.get("file")
+    subj = store.subject(request.form.get("subject", ""))
+    if not upload or not upload.filename:
+        return jsonify({"ok": False, "error": "PDF faylı seçilməyib."}), 400
+    if not subj:
+        return jsonify({"ok": False, "error": "Fənni seç."}), 400
+    data = upload.read()
+    if not data.startswith(b"%PDF"):
+        return jsonify({"ok": False, "error": "Bu fayl PDF deyil."}), 400
+    try:
+        result = quiz_parser.parse_pdf(data, request.form.get("mode") == "a")
+    except Exception as exc:  # noqa: BLE001
+        log_error("quiz_bot", f"PDF oxunmadı: {clean_error(exc)}", context=f"Panel: {upload.filename}")
+        return jsonify({"ok": False, "error": f"PDF oxunmadı: {clean_error(exc)}"}), 400
+    if not result.questions:
+        return jsonify({"ok": False, "error": " ".join(result.warnings) or "Sual tapılmadı."}), 400
+    stats = store.save_parsed(subj["key"], upload.filename, result)
+    issues = stats.pop("problem_list")[:50]
+    return jsonify({
+        "ok": True, **stats, "pages": result.pages, "found": len(result.questions),
+        "key_found": result.key_found, "warnings": result.warnings, "issues": issues,
+    })
+
+
+@app.route("/api/quiz/questions")
+@login_required
+def api_quiz_questions():
+    total, items = _quiz().list_questions(
+        request.args.get("subject") or None,
+        (request.args.get("q") or "").strip(),
+        request.args.get("problems") == "1",
+        offset=max(0, int(request.args.get("offset", 0) or 0)),
+        limit=30,
+    )
+    return jsonify({"total": total, "items": items})
+
+
+@app.route("/api/quiz/questions/<int:qid>", methods=["POST"])
+@login_required
+def api_quiz_question_update(qid):
+    store = _quiz()
+    body = request.get_json(silent=True) or {}
+    fields = {}
+    if "text" in body:
+        fields["text"] = str(body["text"]).strip()
+    if "passage" in body:
+        fields["passage"] = str(body["passage"] or "").strip() or None
+    if "options" in body:
+        options = [str(o).strip() for o in body["options"] if str(o).strip()][:5]
+        fields["options"] = options
+    if "correct" in body:
+        fields["correct"] = None if body["correct"] in (None, "") else int(body["correct"])
+    if "correct_text" in body:
+        fields["correct_text"] = str(body["correct_text"] or "").strip() or None
+    if "active" in body:
+        fields["active"] = 1 if body["active"] else 0
+    updated = store.update_question(qid, **fields)
+    if not updated:
+        return jsonify({"ok": False, "error": "Sual tapılmadı."}), 404
+    return jsonify({"ok": True, "item": updated})
+
+
+@app.route("/api/quiz/questions/<int:qid>/delete", methods=["POST"])
+@login_required
+def api_quiz_question_delete(qid):
+    _quiz().delete_question(qid)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/quiz/sources/<int:source_id>/delete", methods=["POST"])
+@login_required
+def api_quiz_source_delete(source_id):
+    deleted = _quiz().delete_source(source_id)
+    return jsonify({"ok": True, "deleted": deleted})
 
 
 def main() -> None:
