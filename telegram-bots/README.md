@@ -324,6 +324,7 @@ Brauzerdə aç: **http://localhost:8080** (serverdə: `http://SERVER_IP:8080`)
 |---------|---------|
 | `PANEL_PORT` | Panel portu (standart 8080) |
 | `PANEL_PASSWORD` | İstəyə bağlı: şifrəni env ilə vermək (onda ilk açılış səhifəsi çıxmır) |
+| `PANEL_MAX_UPLOAD_MB` | Paneldə yüklənən faylın maksimum ölçüsü (standart 1024 MB — böyük PDF test bankları üçün). İstifadəçiyə Söhbətlərdən göndərilən fayl üçün isə Telegram-ın 50 MB limiti qalır |
 | `RUN_PANEL=0` | `run_all.py`-da paneli işə salma |
 
 ## 🔒 Əlavə tənzimləmələr (istəyə bağlı)

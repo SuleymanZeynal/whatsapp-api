@@ -334,7 +334,35 @@ def _build(q) -> ImageQuestion:
     return iq
 
 
-def crop_question(pages: dict, q: ImageQuestion, column_boxes: dict, bounds: dict) -> bytes:
+class PageStore:
+    """
+    Səhifə şəkilləri yaddaşda sıxılmış (PNG) saxlanılır: 200 səhifəlik kitab ~800 MB yox, ~40 MB tutur.
+    Kəsmə zamanı lazım olan səhifə açılır; son iki səhifə açıq qalır (suallar ardıcıl gedir).
+    """
+
+    def __init__(self):
+        self._packed = {}
+        self._open = {}
+
+    def __setitem__(self, page_no, img):
+        buf = io.BytesIO()
+        img.save(buf, "PNG", compress_level=1)
+        self._packed[page_no] = buf.getvalue()
+
+    def __getitem__(self, page_no):
+        from PIL import Image
+
+        if page_no not in self._open:
+            if len(self._open) >= 2:
+                self._open.pop(next(iter(self._open)))
+            self._open[page_no] = Image.open(io.BytesIO(self._packed[page_no])).convert("L")
+        return self._open[page_no]
+
+    def __len__(self):
+        return len(self._packed)
+
+
+def crop_question(pages, q: ImageQuestion, column_boxes: dict, bounds: dict) -> bytes:
     """Sualın hissələrini kəsib (lazım olsa üst-üstə) PNG kimi qaytarır."""
     from PIL import Image
 
@@ -459,7 +487,7 @@ def extract(data: bytes, tesseract: str = None, progress=None):
     pytesseract.pytesseract.tesseract_cmd = info["cmd"]
     lang = _lang(info["languages"])
 
-    pages, boxes, bounds_by_page, lines = {}, {}, {}, []
+    pages, boxes, bounds_by_page, lines = PageStore(), {}, {}, []
     for page_no, total, img in render_pages(data):
         columns, bounds = layout(img)
         pages[page_no] = img

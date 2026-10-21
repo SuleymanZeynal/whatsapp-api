@@ -71,6 +71,11 @@ ENV_PASSWORD = os.environ.get("PANEL_PASSWORD")
 PASSWORD_KEY = "panel_password_hash"
 MIN_PASSWORD_LEN = 6
 
+# Telegram botları istifadəçiyə ən çox 50 MB fayl göndərə bilir — bu, yalnız Söhbətlərdən göndərişə aiddir
+TELEGRAM_UPLOAD_LIMIT = 50 * 1024 * 1024
+TELEGRAM_TOO_LARGE = "Fayl çox böyükdür — Telegram botu istifadəçiyə 50 MB-a qədər fayl göndərə bilir."
+PANEL_MAX_UPLOAD_MB = int(os.environ.get("PANEL_MAX_UPLOAD_MB", "1024"))
+
 TOKEN_RE = re.compile(r"^\d+:[A-Za-z0-9_-]{20,}$")
 
 BOTS = [
@@ -140,14 +145,18 @@ app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
     PERMANENT_SESSION_LIFETIME=timedelta(days=14),
-    # Paneldən istifadəçiyə göndərilən fayl: Telegram botları 50 MB-a qədər yükləyə bilir
-    MAX_CONTENT_LENGTH=51 * 1024 * 1024,
+    # Paneldə yüklənən faylların ümumi limiti (məs: böyük PDF test bankları).
+    # İstifadəçiyə Telegram ilə göndərilən fayl üçün 50 MB limiti ayrıca yoxlanılır (TELEGRAM_UPLOAD_LIMIT).
+    MAX_CONTENT_LENGTH=PANEL_MAX_UPLOAD_MB * 1024 * 1024,
 )
 
 
 @app.errorhandler(413)
 def _too_large(_error):
-    return jsonify({"ok": False, "error": "Fayl çox böyükdür — Telegram botu 50 MB-a qədər göndərə bilir."}), 413
+    if request.path.startswith("/api/chats/"):
+        return jsonify({"ok": False, "error": TELEGRAM_TOO_LARGE}), 413
+    return jsonify({"ok": False, "error": f"Fayl çox böyükdür — panelə ən çox {PANEL_MAX_UPLOAD_MB} MB yükləmək olar "
+                                          "(PANEL_MAX_UPLOAD_MB ilə artırmaq olar)."}), 413
 
 
 # ---------------------------------------------------------------------------
@@ -642,7 +651,7 @@ _TG_ERRORS = {
     "message is too long": "Mesaj çox uzundur.",
     "too many requests": "Telegram çox sorğu səbəbindən gözləməyi tələb edir — bir az sonra yenidən cəhd et.",
     "wrong file identifier": "Fayl Telegram tərəfindən qəbul edilmədi.",
-    "request entity too large": "Fayl çox böyükdür — Telegram botu 50 MB-a qədər göndərə bilir.",
+    "request entity too large": TELEGRAM_TOO_LARGE,
 }
 
 
@@ -669,6 +678,8 @@ def api_chat_send(bot, chat_id):
     if not token:
         return jsonify({"ok": False, "error": "Bu bot üçün token yoxdur — Tənzimləmələrdə əlavə et."}), 400
 
+    if (request.content_length or 0) > TELEGRAM_UPLOAD_LIMIT + 1024 * 1024:  # forma sahələri üçün bir az ehtiyat
+        return jsonify({"ok": False, "error": TELEGRAM_TOO_LARGE}), 413
     text = (request.form.get("text") or "").strip()
     upload = request.files.get("file")
     if upload and not upload.filename:
@@ -684,6 +695,8 @@ def api_chat_send(bot, chat_id):
             upload.stream.seek(0, os.SEEK_END)
             size = upload.stream.tell()
             upload.stream.seek(0)
+            if size > TELEGRAM_UPLOAD_LIMIT:
+                return jsonify({"ok": False, "error": TELEGRAM_TOO_LARGE}), 413
             method, field = _send_method(upload.mimetype or "", size)
             data = {"chat_id": chat_id}
             if text:
