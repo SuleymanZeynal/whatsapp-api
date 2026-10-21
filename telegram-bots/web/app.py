@@ -18,6 +18,7 @@ Xüsusiyyətlər:
     # Növbəti açılışda yeni şifrə təyin edə bilərsən
 """
 
+import io
 import os
 import re
 import secrets
@@ -387,7 +388,6 @@ def api_user_detail(user_id):
 @login_required
 def api_users_csv():
     import csv
-    import io
 
     labels = {b["key"]: b["label"] for b in BOTS}
     status = {"active": "aktiv", "blocked": "botu bloklayıb", "deleted": "hesab silinib"}
@@ -1069,7 +1069,7 @@ def api_quiz_result_detail(sid):
             continue
         order = session["orders"][pos] if pos < len(session["orders"]) else list(range(len(q["options"])))
         row = {"num": pos + 1, "id": qid, "subject": subjects.get(q["subject"], {}).get("name", q["subject"]),
-               "image": bool(q.get("image")), "text": q["text"], "pdf_num": q["num"],
+               "image": bool(q.get("image")), "image_name": q.get("image"), "text": q["text"], "pdf_num": q["num"],
                "status": "blank" if ans is None else ("correct" if logic.is_correct(q, ans) else "wrong")}
         if q["options"]:
             row["options"] = [] if q.get("image") else [
@@ -1120,6 +1120,98 @@ def api_quiz_leaderboard():
 def api_quiz_hardest():
     items = _quiz().hardest(request.args.get("subject") or None, max(1, request.args.get("min", 3, type=int) or 3))
     return jsonify({"items": items})
+
+
+# ---- Səhv kəsilmiş sualın şəklini əl ilə düzəltmək ----
+_PAGE_CACHE = None  # OrderedDict: (pdf, səhifə) -> (şəkil, PNG, səhifə sayı)
+
+
+def _pdf_page(path: str, index: int):
+    """(şəkil, PNG, səhifə sayı) — son açılan bir neçə səhifə yaddaşda qalır."""
+    global _PAGE_CACHE
+    from collections import OrderedDict
+
+    from quiz_bot import ocr
+
+    if _PAGE_CACHE is None:
+        _PAGE_CACHE = OrderedDict()
+    key = (path, index)
+    if key not in _PAGE_CACHE:
+        with open(path, "rb") as fh:
+            img, count = ocr.render_page(fh.read(), index)
+        buf = io.BytesIO()
+        img.save(buf, "PNG", compress_level=3)
+        _PAGE_CACHE[key] = (img, buf.getvalue(), count)
+        while len(_PAGE_CACHE) > 6:
+            _PAGE_CACHE.popitem(last=False)
+    _PAGE_CACHE.move_to_end(key)
+    return _PAGE_CACHE[key]
+
+
+def _crop_target(qid):
+    store = _quiz()
+    q = store.question(qid)
+    if not q or not q.get("image"):
+        return None, None, "Bu sual şəkilli deyil."
+    path = store.source_pdf(q["source_id"])
+    if not path:
+        return q, None, ("Bu PDF köhnə versiyada yüklənib — şəkli düzəltmək üçün PDF-i yenidən yüklə "
+                         "(işarələdiyin cavablar saxlanılır).")
+    return q, path, None
+
+
+@app.route("/api/quiz/questions/<int:qid>/crop")
+@login_required
+def api_quiz_crop_info(qid):
+    q, path, error = _crop_target(qid)
+    if error:
+        return jsonify({"ok": False, "error": error}), 400
+    rects = q.get("crop") or []
+    page = rects[0][0] if rects else 0
+    img, _png, count = _pdf_page(path, page)
+    return jsonify({"ok": True, "source_id": q["source_id"], "pages": count, "rects": rects,
+                    "width": img.width, "height": img.height, "num": q["num"]})
+
+
+@app.route("/api/quiz/sources/<int:source_id>/page/<int:index>.png")
+@login_required
+def api_quiz_source_page(source_id, index):
+    path = _quiz().source_pdf(source_id)
+    if not path:
+        return jsonify({"ok": False, "error": "PDF tapılmadı."}), 404
+    try:
+        _img, png, _count = _pdf_page(path, index)
+    except (IndexError, ValueError):
+        return jsonify({"ok": False, "error": "Belə səhifə yoxdur."}), 404
+    return Response(png, mimetype="image/png", headers={"Cache-Control": "private, max-age=3600"})
+
+
+@app.route("/api/quiz/questions/<int:qid>/crop", methods=["POST"])
+@login_required
+def api_quiz_crop_save(qid):
+    from quiz_bot import ocr
+
+    q, path, error = _crop_target(qid)
+    if error:
+        return jsonify({"ok": False, "error": error}), 400
+    raw = (request.get_json(silent=True) or {}).get("rects") or []
+    if not 1 <= len(raw) <= 6:
+        return jsonify({"ok": False, "error": "Ən az bir, ən çox 6 hissə seç."}), 400
+    pages, rects = {}, []
+    try:
+        for page, x0, y0, x1, y1 in raw:
+            page = int(page)
+            img, _png, count = _pdf_page(path, page)
+            x0, x1 = sorted((max(0, min(img.width, int(x0))), max(0, min(img.width, int(x1)))))
+            y0, y1 = sorted((max(0, min(img.height, int(y0))), max(0, min(img.height, int(y1)))))
+            if x1 - x0 < 20 or y1 - y0 < 20:
+                return jsonify({"ok": False, "error": "Hissə çox kiçikdir."}), 400
+            pages[page] = img
+            rects.append([page, x0, y0, x1, y1])
+    except (TypeError, ValueError, IndexError):
+        return jsonify({"ok": False, "error": "Hissələr səhvdir."}), 400
+    png = ocr.crop_rects(pages, rects)
+    return jsonify({"ok": True, "item": _quiz().set_image(qid, png, rects)})
 
 
 # ---- Mövzular (kateqoriyalar) ----
@@ -1217,7 +1309,7 @@ def _quiz_job(job_id, data, filename, subj, first_is_correct, ocr_mode, page_ran
         if not result.questions:
             job.update(state="error", error=" ".join(result.warnings) or "Sual tapılmadı.")
             return
-        stats = _quiz().save_parsed(subj["key"], filename, result, topic_id)
+        stats = _quiz().save_parsed(subj["key"], filename, result, topic_id, pdf=data)
         issues = stats.pop("problem_list")[:50]
         job.update(state="done", result={
             **stats, "pages": result.pages, "found": len(result.questions), "ocr": result.ocr,

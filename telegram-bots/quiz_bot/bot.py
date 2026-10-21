@@ -925,7 +925,7 @@ async def handle_upload_choice(update: Update, context: ContextTypes.DEFAULT_TYP
         message = report_error(BOT_NAME, update, f"PDF yükləmə ({pdf['name']})", exc)
         await query.edit_message_text(f"❌ PDF oxunmadı: {message[:300]}")
         return
-    await query.edit_message_text(upload_report(pdf["name"], subj, result))
+    await query.edit_message_text(upload_report(pdf["name"], subj, result, data))
 
 
 async def _safe_edit(query, text: str) -> None:
@@ -935,10 +935,10 @@ async def _safe_edit(query, text: str) -> None:
         pass
 
 
-def upload_report(filename: str, subj: dict, result) -> str:
+def upload_report(filename: str, subj: dict, result, data: bytes = None) -> str:
     if not result.questions:
         return f"❌ «{filename}»: sual tapılmadı.\n" + "\n".join(f"⚠️ {w}" for w in result.warnings)
-    stats = store.save_parsed(subj["key"], filename, result)
+    stats = store.save_parsed(subj["key"], filename, result, pdf=data)
     lines = [
         f"✅ «{filename}» → {subj['emoji']} {subj['name']}",
         f"📄 Səhifə: {'{}-{}'.format(*result.page_range) if result.page_range else result.pages}"

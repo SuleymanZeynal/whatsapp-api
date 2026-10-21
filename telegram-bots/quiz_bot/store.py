@@ -3,6 +3,7 @@ Test botunun bazası (eyni bots.db, ayrıca cədvəllər): fənlər, suallar, PD
 test sessiyaları və istifadəçilərin cavabları.
 """
 
+import hashlib
 import json
 import os
 import random
@@ -93,7 +94,7 @@ def init() -> None:
         )
         # Sonradan əlavə olunan sütunlar: şəkilli suallar (skan PDF)
         columns = {row[1] for row in conn.execute("PRAGMA table_info(quiz_questions)")}
-        for column in ("image", "tg_file_id", "instruction"):
+        for column in ("image", "tg_file_id", "instruction", "crop"):
             if column not in columns:
                 conn.execute(f"ALTER TABLE quiz_questions ADD COLUMN {column} TEXT")
         # Mövzular (kateqoriyalar): hər fənnin öz mövzuları, sual bir mövzuya aid ola bilər
@@ -108,6 +109,8 @@ def init() -> None:
             conn.execute("ALTER TABLE quiz_sessions ADD COLUMN topic_id INTEGER")
         if "pages" not in {row[1] for row in conn.execute("PRAGMA table_info(quiz_sources)")}:
             conn.execute("ALTER TABLE quiz_sources ADD COLUMN pages TEXT")  # "120-150"; boş = bütün PDF
+        if "file" not in {row[1] for row in conn.execute("PRAGMA table_info(quiz_sources)")}:
+            conn.execute("ALTER TABLE quiz_sources ADD COLUMN file TEXT")  # skan PDF-in surəti — şəkli düzəltmək üçün
         if "msg_photo" not in {row[1] for row in conn.execute("PRAGMA table_info(quiz_sessions)")}:
             conn.execute("ALTER TABLE quiz_sessions ADD COLUMN msg_photo INTEGER DEFAULT 0")
         if not conn.execute("SELECT 1 FROM quiz_subjects LIMIT 1").fetchone():
@@ -278,6 +281,7 @@ def _row(r) -> dict:
     d = dict(r)
     d["options"] = json.loads(d["options"] or "[]")
     d["issues"] = json.loads(d["issues"] or "[]")
+    d["crop"] = json.loads(d.get("crop") or "null")
     return d
 
 
@@ -311,7 +315,27 @@ def _take_over(conn, subject_key, filename, pages) -> tuple:
     return len(old), answers
 
 
-def save_parsed(subject_key: str, filename: str, result, topic_id=None) -> dict:
+def _save_pdf(data: bytes) -> str:
+    name = hashlib.sha1(data).hexdigest() + ".pdf"
+    folder = os.path.join(IMAGES_DIR, "pdf")
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, name)
+    if not os.path.isfile(path):
+        with open(path, "wb") as fh:
+            fh.write(data)
+    return name
+
+
+def _remove_unused_pdfs(conn, names) -> None:
+    for name in {n for n in names if n}:
+        if not conn.execute("SELECT 1 FROM quiz_sources WHERE file = ?", (name,)).fetchone():
+            try:
+                os.remove(os.path.join(IMAGES_DIR, "pdf", os.path.basename(name)))
+            except OSError:
+                pass
+
+
+def save_parsed(subject_key: str, filename: str, result, topic_id=None, pdf: bytes = None) -> dict:
     """
     Parser nəticəsini bazaya yazır. Təkrar suallar (eyni fəndə) buraxılır.
     Eyni fayl (eyni səhifə aralığı) əvvəl yüklənibsə, köhnəsini əvəz edir — işarələnmiş cavablar qalır.
@@ -322,9 +346,14 @@ def save_parsed(subject_key: str, filename: str, result, topic_id=None) -> dict:
     page_range = getattr(result, "page_range", None)
     pages = f"{page_range[0]}-{page_range[1]}" if page_range else None
     with _connect() as conn:
+        old_files = [r[0] for r in conn.execute(
+            "SELECT file FROM quiz_sources WHERE subject = ? AND filename = ? AND IFNULL(pages, '') = ?",
+            (subject_key, filename, pages or ""))]
         replaced, old_answers = _take_over(conn, subject_key, filename, pages)
-        cur = conn.execute("INSERT INTO quiz_sources (subject, filename, created, pages) VALUES (?,?,?,?)",
-                           (subject_key, filename, now, pages))
+        # Skan PDF saxlanılır: paneldə səhv kəsilmiş sualı PDF-in səhifəsindən əl ilə düzəltmək olur
+        pdf_name = _save_pdf(pdf) if pdf and getattr(result, "ocr", False) else None
+        cur = conn.execute("INSERT INTO quiz_sources (subject, filename, created, pages, file) VALUES (?,?,?,?,?)",
+                           (subject_key, filename, now, pages, pdf_name))
         source_id = cur.lastrowid
         keys = _answer_key([q.num for q in result.questions])
         for q, key in zip(result.questions, keys):
@@ -346,11 +375,12 @@ def save_parsed(subject_key: str, filename: str, result, topic_id=None) -> dict:
             try:
                 conn.execute(
                     "INSERT INTO quiz_questions (subject, source_id, num, text, passage, options, correct, "
-                    "correct_text, fingerprint, issues, active, created, image, instruction, topic_id) "
-                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    "correct_text, fingerprint, issues, active, created, image, instruction, topic_id, crop) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (subject_key, source_id, q.num, q.text, q.passage, json.dumps(q.options, ensure_ascii=False),
                      q.correct, q.correct_text, fingerprint, json.dumps(issues, ensure_ascii=False),
-                     1, now, image_name, getattr(q, "instruction", None), q_topic),
+                     1, now, image_name, getattr(q, "instruction", None), q_topic,
+                     json.dumps(q.crop) if getattr(q, "crop", None) else None),
                 )
             except Exception as exc:  # noqa: BLE001
                 if "UNIQUE" not in str(exc):
@@ -367,6 +397,7 @@ def save_parsed(subject_key: str, filename: str, result, topic_id=None) -> dict:
                 problem_list.append({"num": q.num, "text": q.text[:140], "issues": issues})
         conn.execute("UPDATE quiz_sources SET added = ?, skipped = ?, problems = ? WHERE id = ?",
                      (added, skipped, problems, source_id))
+        _remove_unused_pdfs(conn, old_files)
     return {"source_id": source_id, "added": added, "skipped": skipped, "problems": problems,
             "replaced": replaced, "carried": carried, "problem_list": problem_list}
 
@@ -477,8 +508,38 @@ def delete_source(source_id: int) -> int:
     with _connect() as conn:
         _remove_images(conn.execute("SELECT image FROM quiz_questions WHERE source_id = ?", (source_id,)).fetchall())
         n = conn.execute("DELETE FROM quiz_questions WHERE source_id = ?", (source_id,)).rowcount
+        files = [r[0] for r in conn.execute("SELECT file FROM quiz_sources WHERE id = ?", (source_id,))]
         conn.execute("DELETE FROM quiz_sources WHERE id = ?", (source_id,))
+        _remove_unused_pdfs(conn, files)
     return n
+
+
+# ---------------------------------------------------------------------------
+# Şəkli əl ilə düzəltmək (səhv kəsilmiş sual)
+# ---------------------------------------------------------------------------
+def source_pdf(source_id):
+    """Mənbənin saxlanmış PDF-i (köhnə yükləmələrdə yoxdur)."""
+    with _connect() as conn:
+        r = conn.execute("SELECT file FROM quiz_sources WHERE id = ?", (source_id,)).fetchone()
+    if not r or not r[0]:
+        return None
+    path = os.path.join(IMAGES_DIR, "pdf", os.path.basename(r[0]))
+    return path if os.path.isfile(path) else None
+
+
+def set_image(qid: int, png: bytes, rects: list) -> dict:
+    """Yeni şəkil (əl ilə kəsilmiş): köhnə fayl silinir, Telegram keşi sıfırlanır."""
+    q = question(qid)
+    name = f"{q['fingerprint']}_{int(time.time() * 1000)}.png"
+    os.makedirs(IMAGES_DIR, exist_ok=True)
+    with open(os.path.join(IMAGES_DIR, name), "wb") as fh:
+        fh.write(png)
+    with _connect() as conn:
+        conn.execute("UPDATE quiz_questions SET image = ?, crop = ?, tg_file_id = NULL WHERE id = ?",
+                     (name, json.dumps(rects), qid))
+        if q.get("image") and not conn.execute("SELECT 1 FROM quiz_questions WHERE image = ?", (q["image"],)).fetchone():
+            _remove_images([(q["image"],)])
+    return question(qid)
 
 
 # ---------------------------------------------------------------------------

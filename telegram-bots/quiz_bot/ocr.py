@@ -64,7 +64,8 @@ class ImageQuestion:
     options: list = field(default_factory=list)   # OCR mətni (paneldə axtarış üçün)
     option_count: int = 5
     instruction: str = None
-    parts: list = field(default_factory=list)      # [(page, x0, y0, x1, y1)]
+    parts: list = field(default_factory=list)      # segment()-in hissələri (səhifə, sütun, y aralığı...)
+    rects: list = field(default_factory=list)      # şəkildəki son düzbucaqlılar [(page, x0, y0, x1, y1)] — paneldə düzəltmək üçün
     image: bytes = None
     issues: list = field(default_factory=list)
 
@@ -126,6 +127,19 @@ def _lang(languages) -> str:
 # ---------------------------------------------------------------------------
 # Səhifə: sütunlar və sətirlər
 # ---------------------------------------------------------------------------
+def render_page(data: bytes, index: int):
+    """Bir səhifə (0-dan sayılır) OCR-dakı ölçüdə — paneldə şəkli düzəltmək üçün."""
+    import pypdfium2 as pdfium
+
+    pdf = pdfium.PdfDocument(data)
+    try:
+        if not 0 <= index < len(pdf):
+            raise IndexError(f"səhifə {index + 1} yoxdur")
+        return pdf[index].render(scale=SCALE).to_pil().convert("L"), len(pdf)
+    finally:
+        pdf.close()
+
+
 def render_pages(data: bytes, page_range=None):
     """(səhifə indeksi, oxunacaq səhifə sayı, şəkil). page_range: (ilk, son), 1-dən sayılır."""
     import pypdfium2 as pdfium
@@ -179,17 +193,117 @@ def ocr_lines(img, page_no: int, columns, bounds, lang: str):
                 continue
             key = (d["block_num"][i], d["par_num"][i], d["line_num"][i])
             grouped.setdefault(key, []).append(i)
+        col_lines = []
         for idx in grouped.values():
             idx.sort(key=lambda i: d["left"][i])
-            lines.append(Line(
+            col_lines.append(Line(
                 page=page_no, col=ci,
                 x=x0 + min(d["left"][i] for i in idx),
                 y=top + min(d["top"][i] for i in idx),
                 bottom=top + max(d["top"][i] + d["height"][i] for i in idx),
                 text=" ".join(d["text"][i] for i in idx),
             ))
+        col_lines = _merge_rows(col_lines)
+        lines += col_lines + _sparse_lines(img, page_no, ci, x0, x1, top, bottom, col_lines, lang)
     lines.sort(key=lambda ln: (ln.col, ln.y))
     return lines
+
+
+def _merge_rows(lines):
+    """
+    Tesseract bəzən bir sətri iki parçaya bölür (məs: "66. ... işarəsi" və sağdakı "“?”").
+    Eyni hündürlükdə, oxşar ölçülü parçalar bir sətir olur — yoxsa sağ parça əvvəlki suala yapışır.
+    """
+    out = []
+    for ln in sorted(lines, key=lambda l: (l.y, l.x)):
+        if out:
+            p = out[-1]
+            hp, hl = p.bottom - p.y, ln.bottom - ln.y
+            overlap = min(p.bottom, ln.bottom) - max(p.y, ln.y)
+            if overlap >= 0.5 * min(hp, hl) and max(hp, hl) <= 2 * max(1, min(hp, hl)):
+                a, b = (p, ln) if p.x <= ln.x else (ln, p)
+                out[-1] = Line(page=p.page, col=p.col, x=a.x, y=min(p.y, ln.y), bottom=max(p.bottom, ln.bottom),
+                               text=f"{a.text} {b.text}")
+                continue
+        out.append(ln)
+    return out
+
+
+def _uncovered_bands(img, x0, x1, top, bottom, lines, min_height: int = 14):
+    """Sütunda mürəkkəb olan, amma OCR-un heç bir sətir tapmadığı zolaqlar (cədvəl, çərçivəli variantlar)."""
+    import numpy as np
+
+    if bottom - top < 10:
+        return []
+    ink = (np.asarray(img.crop((x0 + 8, top, x1 - 8, bottom))) < 160).any(axis=1)
+    for ln in lines:
+        ink[max(0, ln.y - top - 6): max(0, ln.bottom - top + 6)] = False
+    bands, start, last = [], None, None
+    for i, has in enumerate(ink):
+        if has:
+            if start is None:
+                start = i
+            elif i - last > 20:
+                bands.append((start, last))
+                start = i
+            last = i
+    if start is not None:
+        bands.append((start, last))
+    return [(top + a, top + b) for a, b in bands if b - a >= min_height]
+
+
+def _sparse_lines(img, page_no, ci, x0, x1, top, bottom, found, lang):
+    """
+    İkinci keçid (--psm 11, "seyrək mətn"): əsas keçid cədvəllərin yanındakı "A)", "B)" hərflərini və
+    bəzən sual nömrəsini (məs: cədvəldən əvvəlki "36.") görmür. Yalnız heç bir sətir tapılmayan mürəkkəb
+    zolaqlarında axtarılır və yalnız variant / sual nömrəsi sətirləri götürülür — qalan "zibil" yox.
+    """
+    import pytesseract
+
+    bands = _uncovered_bands(img, x0, x1, top, bottom, found)
+    if not bands:
+        return []
+    out = []
+    # Qısa zolaq — bir sətir mətn (çox vaxt cədvəldən əvvəlki "36."): tək sətir kimi oxu
+    for a, b in bands:
+        if b - a > 60:
+            continue
+        d = pytesseract.image_to_data(img.crop((x0, a - 6, x1, b + 6)), lang=lang, config="--psm 7",
+                                      output_type=pytesseract.Output.DICT)
+        idx = [i for i, w in enumerate(d["text"]) if w.strip() and float(d["conf"][i]) >= 30]
+        if idx:
+            ln = Line(page=page_no, col=ci, x=x0 + min(d["left"][i] for i in idx), y=a, bottom=b,
+                      text=" ".join(d["text"][i] for i in idx))
+            if ln.is_option or (ln.number() is not None and len(d["text"][idx[0]]) <= 4):
+                out.append(ln)
+    bands = [(a, b) for a, b in bands if b - a > 60]
+    if not bands:
+        return out
+    y0, y1 = max(top, bands[0][0] - 12), min(bottom, bands[-1][1] + 12)
+    d = pytesseract.image_to_data(img.crop((x0, y0, x1, y1)), lang=lang, config="--psm 11",
+                                  output_type=pytesseract.Output.DICT)
+    words = []
+    for i, word in enumerate(d["text"]):
+        if not word.strip() or float(d["conf"][i]) < 30:
+            continue
+        wy0, wy1 = y0 + d["top"][i], y0 + d["top"][i] + d["height"][i]
+        centre = (wy0 + wy1) / 2
+        if any(a - 6 <= centre <= b + 6 for a, b in bands):
+            words.append((wy0, wy1, x0 + d["left"][i], word))
+    words.sort()
+    rows = []
+    for w in words:  # eyni hündürlükdəki sözlər — bir sətir
+        if rows and w[0] < (rows[-1][0][0] + rows[-1][0][1]) / 2 < w[1]:
+            rows[-1].append(w)
+        else:
+            rows.append([w])
+    for row in rows:
+        row.sort(key=lambda w: w[2])
+        ln = Line(page=page_no, col=ci, x=row[0][2], y=min(w[0] for w in row), bottom=max(w[1] for w in row),
+                  text=" ".join(w[3] for w in row))
+        if ln.is_option or (ln.number() is not None and len(row[0][3]) <= 4):
+            out.append(ln)
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -203,6 +317,12 @@ def _split_options(text: str) -> list:
     """'A) bit B) bayt C) kilobayt' -> ['bit', 'bayt', 'kilobayt'] (təxmini, yalnız axtarış üçün)."""
     parts = re.split(r"(?:^|\s)(?:[A-EАВСДЕОЫ]|\()\s?[)\]}]\s*", " " + text)
     return [p.strip() for p in parts[1:] if p.strip()]
+
+
+def _bare(line) -> bool:
+    """Yalnız variant hərfləri ("D)  E)") — variantların özü aşağıda şəkil/cədvəldir."""
+    rest = _OPTION_MARK.sub("", line.text)
+    return sum(ch.isalnum() for ch in rest) < 2
 
 
 def _max_letter(option_lines) -> int:
@@ -265,13 +385,16 @@ def segment(lines, column_boxes):
         col_lines = by_column[key]
         xs = sorted(ln.x for ln in col_lines if ln.is_option)
         margin = xs[len(xs) // 10] if xs else min(ln.x for ln in col_lines)
+        heights = sorted(ln.bottom - ln.y for ln in col_lines)
+        line_h = heights[len(heights) // 2]  # adi sətrin hündürlüyü
         close()  # sual sütun sonunda bağlanır; davamı varsa aşağıda yenidən açılır
         pending = []
         started_here = False
         prev_bottom = None
         for ln in col_lines:
             above, prev_bottom = prev_bottom, ln.bottom  # yuxarıdakı sətrin altı — şəkli yuxarı uzatmaq üçün sərhəd
-            raw = ln.number() if not ln.is_option else None
+            # Nömrə sətri adi mətn hündürlüyündədir; çox hündür "sətir" cədvəlin xanasıdır (məs: "50.")
+            raw = ln.number() if not ln.is_option and ln.bottom - ln.y <= max(45, 2.2 * line_h) else None
             between = current is None or _max_letter(current["options"]) >= 4  # suallar arasıdır
             expected = (current["num"] if current else state["last_num"]) + 1
             # Nömrə adətən sol kənardadır; girintili nömrə (məs: "      35.") yalnız ardıcıllığa uyğundursa
@@ -280,6 +403,7 @@ def segment(lines, column_boxes):
                 if ln.is_option:
                     current["options"].append(ln)
                     current["lines"].append(ln)
+                    current["bare"] = _bare(ln)
                     continue
                 prev = current["lines"][-1]
                 h = max(1, ln.bottom - ln.y)
@@ -287,7 +411,8 @@ def segment(lines, column_boxes):
                 # Variantların davamı: uzun variantın ikinci sətri və ya çoxsətirli variant (hərf cədvəli)
                 close_by = gap <= max(0.6 * h, 1.6 * typical_gap(current)) or (
                     ln.x > margin + 30 and gap <= 1.5 * h)  # girintili sətir (cədvəlin növbəti sətri)
-                if current["options"] and num is None and (_max_letter(current["options"]) < 4 or close_by):
+                if current["options"] and num is None and (_max_letter(current["options"]) < 4 or close_by
+                                                           or current.get("bare")):
                     current["lines"].append(ln)
                     current["options"].append(ln)
                     continue
@@ -324,6 +449,7 @@ def segment(lines, column_boxes):
                     current = questions.pop()  # əvvəlki sütundan davam
                     current["lines"] += pending + [ln]
                     current["options"].append(ln)
+                    current["bare"] = _bare(ln)
                 elif pending:
                     # nömrə oxunmadı: başlıqları at, qalanı sualdır
                     body = pending
@@ -333,11 +459,35 @@ def segment(lines, column_boxes):
                     started_here = True
                     current["lines"] += body[1:] + [ln]
                     current["options"].append(ln)
+                    current["bare"] = _bare(ln)
                 pending = []
             else:
                 pending.append(ln)
         close()
+    _fix_numbers(questions)
     return [_build(q) for q in questions]
+
+
+def _fix_numbers(questions) -> None:
+    """
+    Səhv oxunmuş nömrələr: "38." -> "50." kimi. Ardıcıllıq 37, 50, 51, 40 — aradakı iki sual
+    məhz 38 və 39 olmalıdır (sol və sağ qonşu bunu təsdiqləyir). Bölmə başlanğıcları (1-ə qayıdış) toxunulmur.
+    """
+    nums = [q["num"] for q in questions]
+    i = 1
+    while i < len(nums):
+        if nums[i] == nums[i - 1] + 1:
+            i += 1
+            continue
+        left = nums[i - 1]
+        for j in range(i, min(i + 4, len(nums))):  # ən çox 4 səhv nömrə ardıcıl
+            right = nums[j + 1] if j + 1 < len(nums) else None
+            if right is not None and right - left - 1 == j - i + 1:
+                for k in range(i, j + 1):
+                    nums[k] = left + (k - i + 1)
+                    questions[k]["num"] = nums[k]
+                break
+        i += 1
 
 
 def _build(q) -> ImageQuestion:
@@ -405,10 +555,8 @@ class PageStore:
 
 
 def crop_question(pages, q: ImageQuestion, column_boxes: dict, bounds: dict) -> bytes:
-    """Sualın hissələrini kəsib (lazım olsa üst-üstə) PNG kimi qaytarır."""
-    from PIL import Image
-
-    crops = []
+    """Sualın hissələrini kəsib (lazım olsa üst-üstə) PNG kimi qaytarır; q.rects-ə düzbucaqlıları yazır."""
+    rects = []
     for page, col, y0, y1, to_bottom, from_top, limit, up in q.parts:
         img = pages[page]
         x0, x1 = column_boxes[page][col]
@@ -419,8 +567,12 @@ def crop_question(pages, q: ImageQuestion, column_boxes: dict, bounds: dict) -> 
         if not to_bottom:
             # Cədvəl/şəkil variantlarının OCR-un "görmədiyi" hissəsi (məs: cədvəlin 2-ci sətri) kəsilməsin:
             # mürəkkəb fasiləsiz davam edirsə, növbəti sətrə qədər aşağı uzat
-            y1 = _extend_ink(img, x0, x1, y1, (limit - 12) if limit else bottom)
+            # sütunun sonuncu sualı: altbilgi zolağına (loqo, sayt adı, xətt) uzanma
+            y1 = max(y1, _extend_ink(img, x0, x1, y1, (limit - 12) if limit else min(bottom, int(img.height * 0.92))))
+        ink_end = y1
         y0, y1 = y0 - 14, y1 + 16
+        if not to_bottom:  # boşluq zolağına altbilgi/ayırıcı xətt düşməsin
+            y1 = min(y1, _rule_after(img, x0, x1, ink_end + 1, y1) - 2)
         if to_bottom:  # sual növbəti sütunda davam edir — şəkil/diaqram kəsilməsin, amma altbilgi xəttinə qədər
             y1 = _rule_after(img, x0, x1, y1 - 16, bottom) - 6
         if from_top:  # davam hissəsi — başlıq xəttindən sonra
@@ -428,8 +580,20 @@ def crop_question(pages, q: ImageQuestion, column_boxes: dict, bounds: dict) -> 
         if to_bottom or from_top:  # başlıq/altbilgi zolağındakı loqo, sayt adı, səhifə nömrəsi düşməsin
             y0, y1 = _drop_margins(img, x0, x1, max(0, y0), min(img.height, y1), to_bottom, from_top)
         pad_x = 8
-        crop = img.crop((max(0, x0 + pad_x), max(0, y0), min(img.width, x1 - pad_x), min(img.height, y1)))
-        if len(q.parts) > 1:  # birləşmə yerində boş zolaq qalmasın
+        rects.append((page, max(0, x0 + pad_x), max(0, int(y0)), min(img.width, x1 - pad_x), min(img.height, int(y1))))
+    q.rects = rects
+    return crop_rects(pages, rects)
+
+
+def crop_rects(pages, rects) -> bytes:
+    """Səhifələrdən düzbucaqlıları kəsib üst-üstə yığır (avtomatik və paneldə əl ilə düzəltmə üçün)."""
+    from PIL import Image
+
+    crops = []
+    for page, x0, y0, x1, y1 in rects:
+        img = pages[page]
+        crop = img.crop((max(0, x0), max(0, y0), min(img.width, x1), min(img.height, y1)))
+        if len(rects) > 1:  # birləşmə yerində boş zolaq qalmasın
             crop = _trim_vertical(crop)
         crops.append(crop)
     gap = 28 if len(crops) > 1 else 0

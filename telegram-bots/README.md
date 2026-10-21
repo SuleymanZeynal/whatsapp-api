@@ -270,8 +270,14 @@ Variantsız suallar (məs: «düzgün nömrələri seçin», «Match the words»
 Sual şəkilləri `quiz_images/` qovluğunda saxlanılır (bir sual ~20 KB). Telegram-a hər şəkil bir dəfə
 yüklənir, sonra təkrar göndərilmir.
 
-> ⚠️ Çox mürəkkəb tərtibatlı PDF-lərdə bəzi suallar səhv bölünə bilər — yükləmədən sonra
-> «⚡ Cavabları işarələ» zamanı hər sual onsuz da gözünün qabağından keçir.
+**✂️ Səhv kəsilmiş sual — əl ilə düzəlt:** sual şəkli yarımçıqdırsa (məs: variantlar düşməyib) və ya
+iki sual birləşibsə, sualın yanındakı ✂️ düyməsini (və ya «⚡ Cavabları işarələ»də **✂️ Şəkli düzəlt**) bas.
+PDF-in səhifəsi açılır, sualın çərçivəsi görünür:
+- çərçivəni sürüşdür, künc/kənarlarından dartıb böyüt-kiçilt;
+- boş yerdə çəkərək **yeni hissə** əlavə et — variantlar növbəti sütunda və ya səhifədədirsə (◀ ▶ ilə səhifəni dəyiş);
+- **Yadda saxla** — şəkil yenilənir, bot da yeni şəkli göstərir.
+Bunun üçün PDF-in surəti saxlanılır (`quiz_images/pdf/`). Bu yenilikdən əvvəl yüklənmiş PDF-lər üçün
+PDF-i yenidən yüklə (işarələdiyin cavablar saxlanılır).
 
 BotFather üçün komandalar:
 ```

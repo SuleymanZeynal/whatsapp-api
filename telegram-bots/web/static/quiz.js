@@ -177,11 +177,12 @@ function qHtml(q) {
       <span class="q-num">${q.num ? `#${q.num}` : ""}</span>
       <span class="pill quiz-pill">${esc(s.emoji)} ${esc(s.name)}</span>${badges}
       <span class="grow"></span>
+      ${q.image ? `<button class="icon-btn sm" type="button" data-crop title="Şəkli düzəlt (səhv kəsilibsə)" aria-label="Şəkli düzəlt">✂️</button>` : ""}
       <button class="icon-btn sm" type="button" data-edit title="Redaktə et" aria-label="Redaktə et">${icon("edit")}</button>
       <button class="icon-btn sm danger" type="button" data-del title="Sil" aria-label="Sil">${icon("trash")}</button>
     </div>
     ${passage}
-    ${q.image ? `<img class="q-img" loading="lazy" src="/api/quiz/image/${q.id}" alt="Sual ${esc(q.num || "")}">` : `<p class="q-text">${esc(q.text)}</p>`}
+    ${q.image ? `<img class="q-img" loading="lazy" src="${qImageUrl(q)}" alt="Sual ${esc(q.num || "")}">` : `<p class="q-text">${esc(q.text)}</p>`}
     ${opts}
   </article>`;
 }
@@ -193,7 +194,7 @@ function topicField(q) {
 function editImageHtml(q) {
   const radios = q.options.map((_, i) => `<label class="q-chip pick"><input type="radio" name="correct" value="${i}" ${q.correct === i ? "checked" : ""}>${L[i]}</label>`).join("");
   return `<form class="q-edit" autocomplete="off" data-image>
-    <img class="q-img" src="/api/quiz/image/${q.id}" alt="">
+    <img class="q-img" src="${qImageUrl(q)}" alt="">
     ${q.options.length ? `<div class="field"><span>Düzgün cavab</span><div class="q-chips">${radios}</div></div>`
       : `<label class="field"><span>Açıq tipli sualın cavabı (məs: 1,3,5 və ya 1-c, 2-a)</span>
           <input class="mini-input" name="correct_text" value="${esc(q.correct_text || "")}"></label>`}
@@ -388,7 +389,7 @@ function renderMark() {
     <div class="mark-meta"><span class="pill quiz-pill">${esc(s.emoji)} ${esc(s.name)}</span>
       <span class="q-num">${q.num ? `#${q.num}` : ""}</span>${issues}</div>
     ${q.instruction ? `<p class="muted small mark-instr">${esc(q.instruction)}</p>` : ""}
-    ${q.image ? `<img class="mark-img" src="/api/quiz/image/${q.id}" alt="">`
+    ${q.image ? `<img class="mark-img" src="${qImageUrl(q)}" alt="">`
       : `<p class="q-text">${esc(q.text)}</p>${q.options.length ? `<ol class="q-opts">${q.options.map((o, i) => `<li><b>${L[i]})</b><span>${esc(o)}</span></li>`).join("")}</ol>` : ""}`}`;
   const n = q.options.length;
   $$("#mark-count button").forEach(b => b.classList.toggle("on", Number(b.dataset.v) === n));
@@ -399,6 +400,7 @@ function renderMark() {
   $("#mark-open-form").hidden = !!n;
   $("#mark-open-input").value = q.correct_text || "";
   $("#mark-prev").disabled = mark.i === 0;
+  $("#mark-crop").hidden = !q.image;
   if (!n) setTimeout(() => $("#mark-open-input").focus(), 50);
 }
 
@@ -450,6 +452,10 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   $("#mark-prev").addEventListener("click", () => { if (mark.i > 0) { mark.i -= 1; renderMark(); } });
   $("#mark-skip").addEventListener("click", markNext);
+  $("#mark-crop").addEventListener("click", () => {
+    const q = mark.queue[mark.i];
+    if (q) openCrop(q, () => renderMark());
+  });
   $("#mark-del").addEventListener("click", async () => {
     const q = mark.queue[mark.i];
     if (!q || !(await confirmDialog({ title: "Bu sualı silmək?", text: "Səhv kəsilmiş və ya sual olmayan hissədirsə sil.", ok: "Sil", iconName: "trash" }))) return;
@@ -459,7 +465,7 @@ document.addEventListener("DOMContentLoaded", () => {
     renderMark();
   });
   document.addEventListener("keydown", e => {
-    if (!$("#mark-dialog").open || e.target.matches("input, textarea")) return;
+    if (!$("#mark-dialog").open || $("#crop-dialog").open || e.target.matches("input, textarea")) return;
     const q = mark.queue[mark.i];
     if (!q) return;
     const k = e.key.toUpperCase();
@@ -656,7 +662,9 @@ document.addEventListener("DOMContentLoaded", () => {
     const item = e.target.closest(".q-item");
     if (!item) return;
     const q = findItem(item.dataset.id);
-    if (e.target.closest("[data-edit]")) {
+    if (e.target.closest("[data-crop]")) {
+      openCrop(q, updated => { item.outerHTML = qHtml(Object.assign(q, updated)); });
+    } else if (e.target.closest("[data-edit]")) {
       item.classList.add("editing");
       item.innerHTML = editHtml(q);
       item.querySelector("textarea")?.focus();

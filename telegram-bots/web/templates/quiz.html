@@ -227,13 +227,40 @@
     <div class="mark-nav">
       <button class="btn ghost sm" type="button" id="mark-prev">← Əvvəlki</button>
       <button class="btn ghost sm" type="button" id="mark-skip">Keç →</button>
+      <button class="btn ghost sm" type="button" id="mark-crop">✂️ Şəkli düzəlt</button>
       <button class="btn ghost danger sm" type="button" id="mark-del">🗑 Sual deyil — sil</button>
       <span class="muted small mark-keys">Klaviatura: A–E və ya 1–5 · ← → · Del</span>
     </div>
   </div>
 </dialog>
+
+<dialog class="crop-dialog" id="crop-dialog">
+  <div class="mark-head">
+    <b>✂️ Şəkli düzəlt <span class="muted" id="crop-num"></span></b>
+    <div class="crop-pages">
+      <button class="icon-btn sm" type="button" id="crop-prev" aria-label="Əvvəlki səhifə">◀</button>
+      <span class="small" id="crop-page"></span>
+      <button class="icon-btn sm" type="button" id="crop-next" aria-label="Növbəti səhifə">▶</button>
+    </div>
+    <span class="grow"></span>
+    <button class="icon-btn sm" type="button" id="crop-close" aria-label="Bağla">✕</button>
+  </div>
+  <p class="crop-help small">Çərçivəni <b>sürüşdür</b>, künc və kənarlarından <b>dartıb</b> böyüt/kiçilt.
+    Boş yerdə barmaqla/siçanla <b>çəkərək yeni hissə</b> əlavə et (məs: variantlar növbəti sütunda və ya səhifədədirsə).
+    Hissələr nömrə sırası ilə üst-üstə yığılır.</p>
+  <div class="crop-body" id="crop-body">
+    <div class="crop-stage" id="crop-stage"><img id="crop-img" alt="" draggable="false"></div>
+  </div>
+  <div class="crop-foot">
+    <span class="small muted grow" id="crop-parts"></span>
+    <button class="btn ghost danger sm" type="button" id="crop-del" disabled>🗑 Seçilmiş hissəni sil</button>
+    <button class="btn ghost sm" type="button" id="crop-reset">↺ Əvvəlki kimi</button>
+    <button class="btn primary sm" type="button" id="crop-save">✓ Yadda saxla</button>
+  </div>
+</dialog>
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ url_for('static', filename='quiz_crop.js') }}"></script>
 <script src="{{ url_for('static', filename='quiz.js') }}"></script>
 {% endblock %}

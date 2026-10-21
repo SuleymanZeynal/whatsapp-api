@@ -96,7 +96,7 @@ function questionHtml(q) {
   return `<article class="rd-q ${q.status}" data-status="${q.status}" id="rq-${q.num}">
     <div class="q-top"><span class="q-num">${q.num}.</span><span class="tag ${q.status === "correct" ? "ok-tag" : q.status === "wrong" ? "danger" : "muted-tag"}">${emo} ${label}</span>
       <span class="muted small">${esc(q.subject)}${q.pdf_num ? ` · PDF-də #${q.pdf_num}` : ""}</span></div>
-    ${q.image ? `<img class="q-img" loading="lazy" src="/api/quiz/image/${q.id}" alt="">` : `<p class="q-text">${esc(q.text)}</p>`}
+    ${q.image ? `<img class="q-img" loading="lazy" src="/api/quiz/image/${q.id}?v=${encodeURIComponent(q.image_name || "")}" alt="">` : `<p class="q-text">${esc(q.text)}</p>`}
     ${opts}
     <div class="rd-ans">${q.status !== "correct" ? `<span class="tag ${q.mine ? "danger" : "muted-tag"}">Cavabı: ${esc(q.mine || "verilməyib")}</span>` : `<span class="tag ok-tag">Cavabı: ${esc(q.mine)}</span>`}
       <span class="tag ok-tag">Düzgün: ${esc(q.right)}</span></div>
@@ -160,7 +160,7 @@ async function loadHard() {
     return `<article class="rd-q">
       <div class="q-top">${bar(q.rate)}<span class="muted small">${q.right_answers || 0}/${q.answered} düz · ${esc(subj.emoji)} ${esc(subj.name)}${q.num ? ` · PDF-də #${q.num}` : ""}</span>
         <span class="grow"></span><span class="tag ok-tag">Düzgün: ${esc(right)}</span></div>
-      ${q.image ? `<img class="q-img" loading="lazy" src="/api/quiz/image/${q.id}" alt="">` : `<p class="q-text">${esc(q.text)}</p>`}
+      ${q.image ? `<img class="q-img" loading="lazy" src="/api/quiz/image/${q.id}?v=${encodeURIComponent(q.image || "")}" alt="">` : `<p class="q-text">${esc(q.text)}</p>`}
       ${!q.image && q.options.length ? `<ol class="q-opts">${q.options.map((o, i) => `<li class="${i === q.correct ? "correct" : ""}"><b>${L[i]})</b><span>${esc(o)}</span></li>`).join("")}</ol>` : ""}
     </article>`;
   }).join("") : `<p class="muted small">Hələ kifayət qədər cavab yoxdur (hər sual üçün ən az 3).</p>`;
