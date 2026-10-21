@@ -280,7 +280,12 @@ iki sual birləşibsə, sualın yanındakı ✂️ düyməsini (və ya «⚡ Cav
 PDF-in səhifəsi açılır, sualın çərçivəsi görünür:
 - çərçivəni sürüşdür, künc/kənarlarından dartıb böyüt-kiçilt;
 - boş yerdə çəkərək **yeni hissə** əlavə et — variantlar növbəti sütunda və ya səhifədədirsə (◀ ▶ ilə səhifəni dəyiş);
-- **Yadda saxla** — şəkil yenilənir, bot da yeni şəkli göstərir.
+- **Şərt:** aşağıdakı **➕ Şərt əlavə et** — əvvəlcədən saxlanmış şərtlərdən birini seç, sualın şəklinin
+  ən üstünə qoyulur (dəyişmək / götürmək də olur). Yeni şərt: səhifədə şərtin üstünə çərçivə çək, seç və
+  **📌 Seçilmiş hissə — şərt** bas — şərtlər siyahısına düşür. PDF yükləyəndə tapılan ortaq şərtlər bu
+  siyahıya avtomatik düşür;
+- **Yadda saxla** — şəkil yenilənir, bot da yeni şəkli göstərir. Əl ilə düzəldilmiş şəkillər (və şərtləri)
+  PDF yenidən yüklənəndə də saxlanılır.
 Bunun üçün PDF-in surəti saxlanılır (`quiz_images/pdf/`). Bu yenilikdən əvvəl yüklənmiş PDF-lər üçün
 PDF-i yenidən yüklə (işarələdiyin cavablar saxlanılır).
 

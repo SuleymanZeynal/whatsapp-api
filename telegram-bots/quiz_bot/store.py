@@ -109,6 +109,15 @@ def init() -> None:
             conn.execute("ALTER TABLE quiz_sessions ADD COLUMN topic_id INTEGER")
         if "pages" not in {row[1] for row in conn.execute("PRAGMA table_info(quiz_sources)")}:
             conn.execute("ALTER TABLE quiz_sources ADD COLUMN pages TEXT")  # "120-150"; boş = bütün PDF
+        # Şərtlər kitabxanası: bölmənin ortaq şərti (şəkil) — paneldə istənilən suala əlavə olunur
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS quiz_conditions (id INTEGER PRIMARY KEY AUTOINCREMENT, subject TEXT, "
+            "text TEXT, image TEXT, fingerprint TEXT, source_id INTEGER, rect TEXT, created REAL, "
+            "UNIQUE (subject, fingerprint))"
+        )
+        for column in ("cond_id", "edited"):  # edited: şəkil paneldə əl ilə düzəldilib
+            if column not in columns:
+                conn.execute(f"ALTER TABLE quiz_questions ADD COLUMN {column} INTEGER")
         if "file" not in {row[1] for row in conn.execute("PRAGMA table_info(quiz_sources)")}:
             conn.execute("ALTER TABLE quiz_sources ADD COLUMN file TEXT")  # skan PDF-in surəti — şəkli düzəltmək üçün
         if "msg_photo" not in {row[1] for row in conn.execute("PRAGMA table_info(quiz_sessions)")}:
@@ -304,12 +313,11 @@ def _take_over(conn, subject_key, filename, pages) -> tuple:
         (subject_key, filename, pages or ""))]
     answers = {}
     for sid in old:
-        rows = conn.execute("SELECT num, correct, correct_text, topic_id FROM quiz_questions WHERE source_id = ? "
-                            "ORDER BY id", (sid,)).fetchall()
+        rows = conn.execute("SELECT * FROM quiz_questions WHERE source_id = ? ORDER BY id", (sid,)).fetchall()
         for key, r in zip(_answer_key([r["num"] for r in rows]), rows):
-            if r["correct"] is not None or r["correct_text"] or r["topic_id"]:
-                answers[key] = (r["correct"], r["correct_text"], r["topic_id"])
-        _remove_images(conn.execute("SELECT image FROM quiz_questions WHERE source_id = ?", (sid,)).fetchall())
+            answers[key] = dict(r)
+        # əl ilə düzəldilmiş şəkillər yeni versiyaya keçir — silinmir
+        _remove_images([(r["image"],) for r in rows if not r["edited"]])
         conn.execute("DELETE FROM quiz_questions WHERE source_id = ?", (sid,))
         conn.execute("DELETE FROM quiz_sources WHERE id = ?", (sid,))
     return len(old), answers
@@ -356,10 +364,14 @@ def save_parsed(subject_key: str, filename: str, result, topic_id=None, pdf: byt
                            (subject_key, filename, now, pages, pdf_name))
         source_id = cur.lastrowid
         keys = _answer_key([q.num for q in result.questions])
+        reused = set()
         for q, key in zip(result.questions, keys):
             q_topic = topic_id
-            if key in old_answers:  # paneldə işarələnən/düzəldilən cavab PDF-dəkindən üstündür
-                correct, correct_text, old_topic = old_answers[key]
+            old = old_answers.get(key)
+            cond_id = (_ensure_condition(conn, subject_key, q.cond_image, getattr(q, "instruction", None), source_id,
+                                         getattr(q, "cond_box", None)) if getattr(q, "cond_image", None) else None)
+            if old:  # paneldə işarələnən/düzəldilən cavab PDF-dəkindən üstündür
+                correct, correct_text, old_topic = old["correct"], old["correct_text"], old["topic_id"]
                 q_topic = topic_id or old_topic
                 if q.options and correct is not None and correct < len(q.options):
                     carried += q.correct != correct
@@ -372,22 +384,28 @@ def save_parsed(subject_key: str, filename: str, result, topic_id=None, pdf: byt
             image_name = None
             if getattr(q, "image", None):
                 image_name = f"{fingerprint}.png"
+            crop, tg_file_id, edited = (json.dumps(q.crop) if getattr(q, "crop", None) else None), None, None
+            write_image = bool(image_name)
+            if old and old["edited"] and old["image"] and q.image:
+                # şəkli paneldə əl ilə düzəldilmişdi — o qalır (yeni OCR kəsimi əvəzinə)
+                fingerprint, image_name, crop = old["fingerprint"], old["image"], old["crop"]
+                cond_id, tg_file_id, edited, write_image = old["cond_id"], old["tg_file_id"], 1, False
+                reused.add(image_name)
             try:
                 conn.execute(
                     "INSERT INTO quiz_questions (subject, source_id, num, text, passage, options, correct, "
-                    "correct_text, fingerprint, issues, active, created, image, instruction, topic_id, crop) "
-                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    "correct_text, fingerprint, issues, active, created, image, instruction, topic_id, crop, "
+                    "cond_id, edited, tg_file_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (subject_key, source_id, q.num, q.text, q.passage, json.dumps(q.options, ensure_ascii=False),
                      q.correct, q.correct_text, fingerprint, json.dumps(issues, ensure_ascii=False),
-                     1, now, image_name, getattr(q, "instruction", None), q_topic,
-                     json.dumps(q.crop) if getattr(q, "crop", None) else None),
+                     1, now, image_name, getattr(q, "instruction", None), q_topic, crop, cond_id, edited, tg_file_id),
                 )
             except Exception as exc:  # noqa: BLE001
                 if "UNIQUE" not in str(exc):
                     raise
                 skipped += 1
                 continue
-            if image_name:
+            if write_image:
                 os.makedirs(IMAGES_DIR, exist_ok=True)
                 with open(os.path.join(IMAGES_DIR, image_name), "wb") as fh:
                     fh.write(q.image)
@@ -398,6 +416,9 @@ def save_parsed(subject_key: str, filename: str, result, topic_id=None, pdf: byt
         conn.execute("UPDATE quiz_sources SET added = ?, skipped = ?, problems = ? WHERE id = ?",
                      (added, skipped, problems, source_id))
         _remove_unused_pdfs(conn, old_files)
+        # köhnə versiyada əl ilə düzəldilmiş, amma yeni versiyada uyğun sualı olmayan şəkillər
+        _remove_images([(o["image"],) for o in old_answers.values()
+                        if o["edited"] and o["image"] and o["image"] not in reused])
     return {"source_id": source_id, "added": added, "skipped": skipped, "problems": problems,
             "replaced": replaced, "carried": carried, "problem_list": problem_list}
 
@@ -515,6 +536,75 @@ def delete_source(source_id: int) -> int:
 
 
 # ---------------------------------------------------------------------------
+# Şərtlər kitabxanası (bölmələrin ortaq şərtləri)
+# ---------------------------------------------------------------------------
+def _cond_dir() -> str:
+    return os.path.join(IMAGES_DIR, "cond")
+
+
+def _ensure_condition(conn, subject_key, png: bytes, text, source_id, rect) -> int:
+    """Eyni şəkilli şərt (eyni fəndə) bir dəfə saxlanılır — PDF təkrar yüklənəndə də."""
+    fp = hashlib.sha1(png).hexdigest()
+    row = conn.execute("SELECT id FROM quiz_conditions WHERE subject = ? AND fingerprint = ?",
+                       (subject_key, fp)).fetchone()
+    if row:
+        return row[0]
+    os.makedirs(_cond_dir(), exist_ok=True)
+    name = f"{fp}.png"
+    with open(os.path.join(_cond_dir(), name), "wb") as fh:
+        fh.write(png)
+    return conn.execute(
+        "INSERT INTO quiz_conditions (subject, text, image, fingerprint, source_id, rect, created) VALUES (?,?,?,?,?,?,?)",
+        (subject_key, (text or "").strip()[:400] or None, name, fp, source_id, json.dumps(rect) if rect else None,
+         time.time())).lastrowid
+
+
+def add_condition(subject_key: str, png: bytes, text=None, source_id=None, rect=None) -> dict:
+    with _connect() as conn:
+        cid = _ensure_condition(conn, subject_key, png, text, source_id, rect)
+    return condition(cid)
+
+
+def condition(cid):
+    if not cid:
+        return None
+    with _connect() as conn:
+        r = conn.execute("SELECT c.*, (SELECT COUNT(*) FROM quiz_questions q WHERE q.cond_id = c.id) AS used "
+                         "FROM quiz_conditions c WHERE c.id = ?", (cid,)).fetchone()
+    return dict(r) if r else None
+
+
+def conditions(subject_key=None) -> list:
+    where, params = ("WHERE c.subject = ?", [subject_key]) if subject_key else ("", [])
+    with _connect() as conn:
+        rows = conn.execute(
+            f"SELECT c.*, (SELECT COUNT(*) FROM quiz_questions q WHERE q.cond_id = c.id) AS used "
+            f"FROM quiz_conditions c {where} ORDER BY c.id DESC", params).fetchall()
+    return [dict(r) for r in rows]
+
+
+def condition_path(c):
+    if not c or not c.get("image"):
+        return None
+    path = os.path.join(_cond_dir(), os.path.basename(c["image"]))
+    return path if os.path.isfile(path) else None
+
+
+def delete_condition(cid: int) -> None:
+    """Kitabxanadan silinir; sualların şəkilləri dəyişmir (şərt onlarda artıq var)."""
+    c = condition(cid)
+    with _connect() as conn:
+        conn.execute("UPDATE quiz_questions SET cond_id = NULL WHERE cond_id = ?", (cid,))
+        conn.execute("DELETE FROM quiz_conditions WHERE id = ?", (cid,))
+    path = condition_path(c)
+    if path:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
+# ---------------------------------------------------------------------------
 # Şəkli əl ilə düzəltmək (səhv kəsilmiş sual)
 # ---------------------------------------------------------------------------
 def source_pdf(source_id):
@@ -527,16 +617,19 @@ def source_pdf(source_id):
     return path if os.path.isfile(path) else None
 
 
-def set_image(qid: int, png: bytes, rects: list) -> dict:
-    """Yeni şəkil (əl ilə kəsilmiş): köhnə fayl silinir, Telegram keşi sıfırlanır."""
+def set_image(qid: int, png: bytes, rects: list, cond_id=None) -> dict:
+    """
+    Yeni şəkil (əl ilə kəsilmiş, istəyə görə üstündə şərt): köhnə fayl silinir, Telegram keşi sıfırlanır.
+    Sual "əl ilə düzəldilib" kimi işarələnir — PDF yenidən yüklənəndə bu şəkil saxlanılır.
+    """
     q = question(qid)
     name = f"{q['fingerprint']}_{int(time.time() * 1000)}.png"
     os.makedirs(IMAGES_DIR, exist_ok=True)
     with open(os.path.join(IMAGES_DIR, name), "wb") as fh:
         fh.write(png)
     with _connect() as conn:
-        conn.execute("UPDATE quiz_questions SET image = ?, crop = ?, tg_file_id = NULL WHERE id = ?",
-                     (name, json.dumps(rects), qid))
+        conn.execute("UPDATE quiz_questions SET image = ?, crop = ?, cond_id = ?, edited = 1, tg_file_id = NULL "
+                     "WHERE id = ?", (name, json.dumps(rects), cond_id, qid))
         if q.get("image") and not conn.execute("SELECT 1 FROM quiz_questions WHERE image = ?", (q["image"],)).fetchone():
             _remove_images([(q["image"],)])
     return question(qid)

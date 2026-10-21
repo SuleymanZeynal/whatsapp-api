@@ -251,12 +251,33 @@
   <div class="crop-body" id="crop-body">
     <div class="crop-stage" id="crop-stage"><img id="crop-img" alt="" draggable="false"></div>
   </div>
+  <div class="crop-cond" id="crop-cond">
+    <span class="small"><b>Şərt:</b></span>
+    <img id="crop-cond-img" alt="Şərt" hidden>
+    <span class="small muted" id="crop-cond-none">yoxdur</span>
+    <span class="grow"></span>
+    <button class="btn ghost sm" type="button" id="crop-cond-pick">➕ Şərt əlavə et</button>
+    <button class="btn ghost danger sm" type="button" id="crop-cond-x" hidden>✕ Şərti götür</button>
+    <button class="btn ghost sm" type="button" id="crop-cond-save" disabled
+      title="Səhifədə şərtin üstünə çərçivə çək, seçib bas — şərtlər siyahısına düşür və bu suala əlavə olunur">📌 Seçilmiş hissə — şərt</button>
+  </div>
   <div class="crop-foot">
     <span class="small muted grow" id="crop-parts"></span>
     <button class="btn ghost danger sm" type="button" id="crop-del" disabled>🗑 Seçilmiş hissəni sil</button>
     <button class="btn ghost sm" type="button" id="crop-reset">↺ Əvvəlki kimi</button>
     <button class="btn primary sm" type="button" id="crop-save">✓ Yadda saxla</button>
   </div>
+</dialog>
+
+<dialog class="cond-dialog" id="cond-dialog">
+  <div class="mark-head">
+    <b>📋 Şərti seç</b>
+    <span class="muted small grow" id="cond-subject"></span>
+    <button class="icon-btn sm" type="button" id="cond-close" aria-label="Bağla">✕</button>
+  </div>
+  <p class="crop-help small">Seçdiyin şərt sualın şəklinin ən üstünə qoyulur. Yeni şərt: səhifədə şərtin üstünə çərçivə çək
+    və <b>📌 Seçilmiş hissə — şərt</b> bas.</p>
+  <div class="cond-list" id="cond-list"></div>
 </dialog>
 {% endblock %}
 

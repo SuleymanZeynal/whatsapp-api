@@ -54,6 +54,8 @@ class Question:
     image: bytes = None          # skan PDF: sual səhifədən kəsilmiş şəkil kimi
     instruction: str = None      # skan PDF: bölmənin təlimatı (məs: "Qanunauyğunluğu müəyyən edin...")
     crop: list = None            # skan PDF: şəklin PDF-dəki yeri [(page, x0, y0, x1, y1)]
+    cond_image: bytes = None     # skan PDF: bölmənin ortaq şərtinin şəkli (şərtlər kitabxanasına düşür)
+    cond_box: list = None        # şərtin PDF-dəki yeri (page, x0, y0, x1, y1)
 
     @property
     def is_open(self) -> bool:
@@ -386,7 +388,8 @@ def _parse_pdf(data, first_is_correct, ocr_mode, tesseract, progress, page_range
         result = ParseResult(questions=[], pages=pages, chars=len(text.strip()), ocr=True)
         for iq in found:
             q = Question(num=iq.num, text=iq.text, options=iq.options, image=iq.image, instruction=iq.instruction,
-                         crop=[list(r) for r in iq.rects])
+                         crop=[list(r) for r in iq.rects], cond_image=iq.instr_image,
+                         cond_box=list(iq.instr_box) if iq.instr_box else None)
             if q.options and first_is_correct:
                 q.correct = 0
             result.questions.append(q)

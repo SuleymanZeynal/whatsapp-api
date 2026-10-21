@@ -1170,7 +1170,8 @@ def api_quiz_crop_info(qid):
     page = rects[0][0] if rects else 0
     img, _png, count = _pdf_page(path, page)
     return jsonify({"ok": True, "source_id": q["source_id"], "pages": count, "rects": rects,
-                    "width": img.width, "height": img.height, "num": q["num"]})
+                    "width": img.width, "height": img.height, "num": q["num"], "subject": q["subject"],
+                    "condition": _cond_json(_quiz().condition(q.get("cond_id")))})
 
 
 @app.route("/api/quiz/sources/<int:source_id>/page/<int:index>.png")
@@ -1194,7 +1195,13 @@ def api_quiz_crop_save(qid):
     q, path, error = _crop_target(qid)
     if error:
         return jsonify({"ok": False, "error": error}), 400
-    raw = (request.get_json(silent=True) or {}).get("rects") or []
+    body = request.get_json(silent=True) or {}
+    raw = body.get("rects") or []
+    cond = None
+    if body.get("cond_id"):
+        cond = _quiz().condition(int(body["cond_id"]))
+        if not cond or cond["subject"] != q["subject"]:
+            return jsonify({"ok": False, "error": "Şərt tapılmadı."}), 404
     if not 1 <= len(raw) <= 6:
         return jsonify({"ok": False, "error": "Ən az bir, ən çox 6 hissə seç."}), 400
     pages, rects = {}, []
@@ -1210,8 +1217,68 @@ def api_quiz_crop_save(qid):
             rects.append([page, x0, y0, x1, y1])
     except (TypeError, ValueError, IndexError):
         return jsonify({"ok": False, "error": "Hissələr səhvdir."}), 400
-    png = ocr.crop_rects(pages, rects)
-    return jsonify({"ok": True, "item": _quiz().set_image(qid, png, rects)})
+    head = None
+    if cond:
+        from PIL import Image
+
+        head = Image.open(_quiz().condition_path(cond)).convert("L")
+    png = ocr.crop_rects(pages, rects, head)
+    return jsonify({"ok": True, "item": _quiz().set_image(qid, png, rects, cond["id"] if cond else None)})
+
+
+# ---- Şərtlər kitabxanası ----
+def _cond_json(c):
+    if not c:
+        return None
+    return {"id": c["id"], "text": c["text"], "used": c.get("used", 0), "created": c["created"],
+            "image_url": f"/api/quiz/conditions/{c['id']}/image?v={c['fingerprint'][:8]}"}
+
+
+@app.route("/api/quiz/conditions")
+@login_required
+def api_quiz_conditions():
+    return jsonify({"items": [_cond_json(c) for c in _quiz().conditions(request.args.get("subject") or None)]})
+
+
+@app.route("/api/quiz/conditions/<int:cid>/image")
+@login_required
+def api_quiz_condition_image(cid):
+    path = _quiz().condition_path(_quiz().condition(cid))
+    if not path:
+        return jsonify({"ok": False, "error": "Şərt tapılmadı."}), 404
+    return send_file(path, mimetype="image/png", max_age=86400)
+
+
+@app.route("/api/quiz/conditions", methods=["POST"])
+@login_required
+def api_quiz_condition_add():
+    """Redaktorda seçilmiş hissə şərt kimi saxlanılır (PDF səhifəsindən kəsilir)."""
+    from quiz_bot import ocr
+
+    body = request.get_json(silent=True) or {}
+    q, path, error = _crop_target(int(body.get("question_id") or 0))
+    if error:
+        return jsonify({"ok": False, "error": error}), 400
+    try:
+        page, x0, y0, x1, y1 = (int(v) for v in body.get("rect"))
+        img, _png, _count = _pdf_page(path, page)
+    except (TypeError, ValueError, IndexError):
+        return jsonify({"ok": False, "error": "Hissə səhvdir."}), 400
+    x0, x1 = sorted((max(0, min(img.width, x0)), max(0, min(img.width, x1))))
+    y0, y1 = sorted((max(0, min(img.height, y0)), max(0, min(img.height, y1))))
+    if x1 - x0 < 20 or y1 - y0 < 20:
+        return jsonify({"ok": False, "error": "Hissə çox kiçikdir."}), 400
+    png = ocr.png(ocr._trim(img.crop((x0, y0, x1, y1))))
+    c = _quiz().add_condition(q["subject"], png, (body.get("text") or "").strip() or None, q["source_id"],
+                              [page, x0, y0, x1, y1])
+    return jsonify({"ok": True, "item": _cond_json(c)})
+
+
+@app.route("/api/quiz/conditions/<int:cid>/delete", methods=["POST"])
+@login_required
+def api_quiz_condition_delete(cid):
+    _quiz().delete_condition(cid)
+    return jsonify({"ok": True})
 
 
 # ---- Mövzular (kateqoriyalar) ----

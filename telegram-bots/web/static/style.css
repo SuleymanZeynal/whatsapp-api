@@ -1766,3 +1766,14 @@ a.name-link:hover { text-decoration: underline; }
 .h-nw { left: -10px; top: -10px; cursor: nwse-resize; } .h-se { right: -10px; bottom: -10px; cursor: nwse-resize; }
 .h-ne { right: -10px; top: -10px; cursor: nesw-resize; } .h-sw { left: -10px; bottom: -10px; cursor: nesw-resize; }
 .crop-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 18px; border-top: 1px solid var(--border); background: var(--surface-2); border-radius: 0 0 18px 18px; }
+.crop-cond { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 18px; border-top: 1px solid var(--border); }
+.crop-cond img { max-height: 64px; max-width: min(420px, 60vw); border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+.cond-dialog { width: min(760px, calc(100vw - 16px)); max-height: calc(100vh - 32px); padding: 0; border: 0; border-radius: 18px; background: var(--surface); color: var(--text); box-shadow: var(--shadow-lg); }
+.cond-dialog[open] { display: flex; flex-direction: column; }
+.cond-dialog::backdrop { background: rgba(15, 23, 42, .6); }
+.cond-list { overflow-y: auto; padding: 14px 18px 18px; display: grid; gap: 12px; }
+.cond-card { border: 1px solid var(--border); border-radius: 12px; padding: 10px; cursor: pointer; transition: border-color .12s; }
+.cond-card:hover { border-color: var(--accent); }
+.cond-card.on { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.cond-card img { display: block; max-width: 100%; border-radius: 8px; background: #fff; }
+.cond-meta { display: flex; align-items: center; gap: 8px; margin-top: 8px; }

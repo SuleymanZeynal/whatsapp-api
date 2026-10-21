@@ -75,6 +75,8 @@ class ImageQuestion:
     parts: list = field(default_factory=list)      # segment()-in hissələri (səhifə, sütun, y aralığı...)
     rects: list = field(default_factory=list)      # şəkildəki son düzbucaqlılar [(page, x0, y0, x1, y1)] — paneldə düzəltmək üçün
     instr_rect: tuple = None                       # ortaq şərtin yeri (page, col, y0, y1) — şəklin üstünə qoyulur
+    instr_box: tuple = None                        # şərtin kəsilən düzbucaqlısı (page, x0, y0, x1, y1)
+    instr_image: bytes = None                      # şərtin şəkli (PNG) — şərtlər kitabxanası üçün
     image: bytes = None
     issues: list = field(default_factory=list)
 
@@ -620,6 +622,7 @@ def crop_question(pages, q: ImageQuestion, column_boxes: dict, bounds: dict) -> 
             y0, y1 = _drop_margins(img, x0, x1, max(0, y0), min(img.height, y1), to_bottom, from_top)
         pad_x = 8
         rects.append((page, max(0, x0 + pad_x), max(0, int(y0)), min(img.width, x1 - pad_x), min(img.height, int(y1))))
+    head = None
     if q.instr_rect:
         page, col, y0, y1 = q.instr_rect
         img = pages[page]
@@ -629,20 +632,30 @@ def crop_question(pages, q: ImageQuestion, column_boxes: dict, bounds: dict) -> 
         below = _long_rows(img, x0, x1, y1, min(img.height, y1 + 34))
         y0 = (above[0] - 4) if above else y0 - 12
         y1 = (below[-1] + 5) if below else y1 + 12
-        rects.insert(0, (page, x0 + 8, max(0, y0), x1 - 8, min(img.height, y1)))
-    q.rects = rects
-    return crop_rects(pages, rects)
+        q.instr_box = (page, x0 + 8, max(0, y0), x1 - 8, min(img.height, y1))
+        head = _trim(img.crop(q.instr_box[1:]))
+    q.rects = rects  # yalnız sualın öz hissələri; şərt ayrıca (paneldə dəyişmək/silmək olur)
+    return crop_rects(pages, rects, head)
 
 
-def crop_rects(pages, rects) -> bytes:
-    """Səhifələrdən düzbucaqlıları kəsib üst-üstə yığır (avtomatik və paneldə əl ilə düzəltmə üçün)."""
+def png(img) -> bytes:
+    buf = io.BytesIO()
+    img.save(buf, "PNG", optimize=True)
+    return buf.getvalue()
+
+
+def crop_rects(pages, rects, head=None) -> bytes:
+    """
+    Səhifələrdən düzbucaqlıları kəsib üst-üstə yığır (avtomatik və paneldə əl ilə düzəltmə üçün).
+    head — ən üstə qoyulan şəkil (bölmənin ortaq şərti).
+    """
     from PIL import Image
 
-    crops = []
+    crops = [head.convert("L")] if head is not None else []
     for page, x0, y0, x1, y1 in rects:
         img = pages[page]
         crop = img.crop((max(0, x0), max(0, y0), min(img.width, x1), min(img.height, y1)))
-        if len(rects) > 1:  # birləşmə yerində boş zolaq qalmasın
+        if len(rects) > 1 or head is not None:  # birləşmə yerində boş zolaq qalmasın
             crop = _trim_vertical(crop)
         crops.append(crop)
     gap = 28 if len(crops) > 1 else 0
@@ -801,4 +814,10 @@ def extract(data: bytes, tesseract: str = None, progress=None, page_range=None):
     questions = segment(lines, boxes)
     for q in questions:
         q.image = crop_question(pages, q, boxes, bounds_by_page)
+    heads = {}  # bir şərt — bir şəkil (bütün sualları üçün eyni)
+    for q in questions:
+        if q.instr_box:
+            if q.instr_box not in heads:
+                heads[q.instr_box] = png(_trim(pages[q.instr_box[0]].crop(q.instr_box[1:])))
+            q.instr_image = heads[q.instr_box]
     return questions, len(pages)
