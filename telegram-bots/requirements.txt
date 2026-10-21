@@ -4,3 +4,4 @@ yt-dlp[default,pin-curl-cffi]>=2026.8.19
 instaloader>=4.11
 requests>=2.31
 Flask>=3.0
+Pillow>=10.0           # safety_bot: marşrut xəritəsi

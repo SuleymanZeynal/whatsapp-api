@@ -7,6 +7,9 @@ Fayllar diskdə saxlanmır: yalnız Telegram-ın file_id-si yazılır, panel fay
 Telegram-dan özü gətirir.
 """
 
+import contextvars
+from contextlib import contextmanager
+
 from telegram.error import TimedOut
 from telegram.ext import Application, ExtBot
 from telegram.request import HTTPXRequest
@@ -32,6 +35,19 @@ _SEND = {
 }
 _EDIT = {"editMessageText", "editMessageCaption", "editMessageMedia"}
 
+# Məxfi göndərişlər (məs: marşrut xəritəsi) panelə məzmunu ilə yox, yalnız qeydlə yazılır
+_PRIVATE_LABEL = contextvars.ContextVar("private_outgoing_label", default=None)
+
+
+@contextmanager
+def private_outgoing(label: str):
+    """Bu blokda göndərilən mesajlar paneldə yalnız `label` mətni ilə görünür (media saxlanmır)."""
+    token = _PRIVATE_LABEL.set(label)
+    try:
+        yield
+    finally:
+        _PRIVATE_LABEL.reset(token)
+
 
 class LoggingBot(ExtBot):
     """Göndərilən, redaktə və silinən mesajları qeyd edən bot."""
@@ -44,7 +60,7 @@ class LoggingBot(ExtBot):
         except TimedOut:
             if endpoint in _KIND_BY_ENDPOINT and data:  # fayllar; mətn mesajı belə uzun çəkmir
                 media = data.get("media")
-                caption = data.get("caption") or (
+                caption = _PRIVATE_LABEL.get() or data.get("caption") or (
                     getattr(media[0], "caption", None) if isinstance(media, list) and media else None
                 )
                 log_outgoing_unconfirmed(
@@ -52,9 +68,12 @@ class LoggingBot(ExtBot):
                 )
             raise
         try:
+            private = _PRIVATE_LABEL.get()
             if endpoint in _SEND or endpoint in _EDIT:
                 for msg in result if isinstance(result, list) else [result]:
                     if isinstance(msg, dict):
+                        if private:
+                            msg = {"message_id": msg.get("message_id"), "chat": msg.get("chat"), "text": private}
                         log_outgoing(self.bot_name, msg, edited=endpoint in _EDIT)
             elif endpoint in ("deleteMessage", "deleteMessages") and data:
                 ids = data.get("message_ids") or [data.get("message_id")]

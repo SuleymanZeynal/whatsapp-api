@@ -7,6 +7,7 @@
 • 🆘 SOS — dərhal həyəcan
 • 🤫 Gizli SOS sözü — bot adi cavab verir, amma kontaktlara gizlicə həyəcan göndərir
 • Ev ünvanı təyin edilibsə, evə çatanda səfər özü bitir
+• Həyəcan zamanı kontaktlar keçilən yolu xəritədə görür (🟢 başlanğıc → 🔴 son yer)
 
 Kontaktlar dəvət linki ilə qoşulur (Telegram botu yalnız onu başlatmış adama yaza bilir).
 
@@ -41,8 +42,8 @@ from telegram.ext import (
 )
 
 from shared.db import get_config, log_error, make_error_handler, make_logger, run_bot
-from shared.outgoing import build_application
-from safety_bot import store
+from shared.outgoing import build_application, private_outgoing
+from safety_bot import route_map, store
 
 logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
@@ -59,6 +60,9 @@ STILL_RADIUS_M = 60          # bundan az yerdəyişmə "tərpənmir" sayılır
 HOME_ARRIVE_M = 150          # evə bu qədər yaxınlaşanda səfər özü bitir
 HOME_LEAVE_M = 300           # evdən bu qədər uzaqlaşandan sonra "evə çatma" yoxlanılır
 FORWARD_EVERY = 120          # həyəcan zamanı kontaktlara yeni lokasiya göndərmə tezliyi
+MAP_EVERY = 600              # həyəcan zamanı yenilənmiş marşrut xəritəsi göndərmə tezliyi
+ROUTE_MAPS = os.environ.get("SAFETY_ROUTE_MAP", "1") != "0"
+ROUTE_LABEL = "🗺 Marşrut xəritəsi (məxfi — panelə yazılmır)"
 EXTEND_MINUTES = 10
 MAX_MINUTES = 12 * 60
 GRACE_OPTIONS = (3, 5, 10, 15)
@@ -166,7 +170,7 @@ def name_of(user_id: int) -> str:
 
 def contact_buttons(owner_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("📍 Son lokasiya", callback_data=f"c:where:{owner_id}")],
+        [InlineKeyboardButton("🗺 Yol və son lokasiya", callback_data=f"c:where:{owner_id}")],
         [InlineKeyboardButton("✅ Əlaqə saxladım, təhlükəsizdir", callback_data=f"c:safe:{owner_id}")],
     ])
 
@@ -188,6 +192,63 @@ async def notify_contacts(bot, owner_id: int, text: str, *, location=None, butto
             failed.append(store.display_name(contact))
             logger.warning("Kontakta yazmaq alınmadı (%s): %s", cid, exc)
     return delivered, failed
+
+
+# Xəritə çəkmək bir neçə saniyə çəkir — fonda göndərilir ki, digər mesajlar gecikməsin
+_background: set = set()
+
+
+def spawn(coro) -> None:
+    task = asyncio.create_task(coro)
+    _background.add(task)
+    task.add_done_callback(_background.discard)
+
+
+async def wait_background() -> None:
+    while _background:
+        await asyncio.gather(*list(_background), return_exceptions=True)
+
+
+def route_caption(trip: dict, pts: list) -> str:
+    name = name_of(trip["user_id"])
+    seen = trip.get("last_loc_at") or pts[-1]["ts"]
+    if len(pts) == 1:
+        return f"🗺 {name} — son yeri\n🔴 {hm(seen)} ({ago(seen)})"
+    km = store.route_length_m(pts) / 1000
+    return (f"🗺 {name} — keçdiyi yol\n"
+            f"🟢 Başlanğıc: {hm(pts[0]['ts'])}\n"
+            f"🔴 Son yer: {hm(seen)} ({ago(seen)})\n"
+            f"📏 {km:.1f} km")
+
+
+async def send_route(bot, trip: dict, targets=None, quiet=False) -> bool:
+    """Keçilən yolun xəritəsini kontaktlara (və ya `targets`-ə) göndərir. Alınmasa False."""
+    pts = store.points(trip["id"])
+    if not ROUTE_MAPS or not pts:
+        return False
+    try:
+        image = await asyncio.to_thread(route_map.render, [(p["lat"], p["lon"]) for p in pts])
+    except Exception:  # noqa: BLE001 — xəritə olmasa da lokasiya artıq göndərilib
+        logger.exception("Marşrut xəritəsi çəkilmədi")
+        image = None
+    if image is None:
+        log_error(BOT_NAME, "Marşrut xəritəsi çəkilmədi — xəritə serveri cavab vermədi. "
+                            "Kontaktlara yalnız lokasiya göndərildi.",
+                  level="warning", context="Marşrut xəritəsi")
+        return False
+    caption = route_caption(trip, pts)
+    if targets is None:
+        targets = [c["user_id"] for c in store.contacts(trip["user_id"])]
+    photo = image
+    with private_outgoing(ROUTE_LABEL):  # xəritə yeri göstərir — panelə yazılmasın
+        for cid in targets:
+            try:
+                sent = await bot.send_photo(cid, photo, caption=caption, disable_notification=quiet)
+                photo = sent.photo[-1].file_id  # digər kontaktlara yenidən yükləmədən
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Xəritəni göndərmək alınmadı (%s): %s", cid, exc)
+    store.update_trip(trip["id"], last_map=time.time())
+    return True
 
 
 async def tell_user(bot, user_id: int, text: str, **kwargs) -> None:
@@ -265,6 +326,8 @@ def _alert_text(name: str, trip: dict, reason: str) -> str:
                 f"🚶 Yola çıxıb: {hm(trip['started'])}\n⏰ Çatmalı idi: {hm(trip['deadline'])}")
     if trip.get("last_lat") is not None:
         place = f"📍 Son lokasiya: {ago(trip['last_loc_at'])} (aşağıda)"
+        if ROUTE_MAPS and len(store.points(trip["id"])) > 1:
+            place += "\n🗺 Keçdiyi yolun xəritəsi də göndərilir."
     else:
         place = "📍 Lokasiya məlum deyil — paylaşmayıb. Gələn kimi göndərəcəyəm."
     return f"{head}\n\n{place}\n\nTəhlükə varsa {EMERGENCY}-yə zəng et."
@@ -293,6 +356,8 @@ async def raise_alarm(bot, user_id: int, reason: str, trip=None, silent=False) -
             user=SimpleNamespace(id=user_id, username=name_of(user_id)),
             context="Həyəcan siqnalı",
         )
+    if delivered:
+        spawn(send_route(bot, trip))
     if silent:
         return
     if delivered:
@@ -603,6 +668,7 @@ async def on_location(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 
     now = time.time()
     first = trip["last_loc_at"] is None
+    store.add_point(trip["id"], loc.latitude, loc.longitude)
     fields = {"last_lat": loc.latitude, "last_lon": loc.longitude, "last_loc_at": now}
     if loc.live_period:
         fields["live"] = 1
@@ -626,6 +692,9 @@ async def on_location(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         store.update_trip(trip["id"], last_forward=now)
         await notify_contacts(bot, uid, f"📍 {name_of(uid)} — yeni lokasiya ({hm(now)}):",
                               location=(loc.latitude, loc.longitude), quiet=not first)
+        if now - (trip["last_map"] or trip["alarm_at"] or now) >= MAP_EVERY:
+            store.update_trip(trip["id"], last_map=now)  # təkrar başlamasın deyə dərhal
+            spawn(send_route(bot, trip, quiet=True))
 
     if is_update:
         return
@@ -756,6 +825,7 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 await tell_user(bot, uid, "📍 Lokasiya hələ məlum deyil — gələn kimi göndərəcəyəm.")
             else:
                 await tell_user(bot, uid, f"📍 {name_of(owner)} — son lokasiya ({ago(trip['last_loc_at'])}):")
+                await send_route(bot, trip, targets=[uid])
                 await bot.send_location(uid, trip["last_lat"], trip["last_lon"])
         elif kind == "safe":
             await drop_buttons()
@@ -838,6 +908,7 @@ async def post_shutdown(app) -> None:
     task = app.bot_data.get("ticker")
     if task:
         task.cancel()
+    await wait_background()
 
 
 def main() -> None:

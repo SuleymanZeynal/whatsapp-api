@@ -158,15 +158,29 @@ Nə vaxt həyəcan verilir:
   cavab verir («✅ Yaxşı, qeyd etdim»), amma kontaktlarına **gizlicə** həyəcan göndərir.
   Yanındakı adam heç nə başa düşmür. Söz yazılanda bot mesajı dərhal silir.
 
-Həyəcan zamanı kontaktlar 2 dəqiqədən bir yeni lokasiyanı alır, **📍 Son lokasiya** düyməsi ilə
-istədikləri vaxt baxa bilir, **✅ Əlaqə saxladım** ilə həyəcanı dayandırır. Sən «✅ Mən yaxşıyam»
+Həyəcan zamanı kontaktlar:
+- 🗺 **keçdiyi yolun xəritəsini** alır — 🟢 başlanğıc, mavi xətt (yol), 🔴 son yer, məsafə (km) və vaxt;
+  həyəcan davam etdikcə xəritə **10 dəqiqədən bir** yenilənib səssiz göndərilir;
+- 📍 2 dəqiqədən bir yeni lokasiyanı alır (Telegram-da toxunub naviqasiya ilə gedə bilərlər);
+- **🗺 Yol və son lokasiya** düyməsi ilə istədikləri vaxt baxa bilir, **✅ Əlaqə saxladım** ilə həyəcanı dayandırır. Sən «✅ Mən yaxşıyam»
 basanda hamıya «təhlükəsizdir» yazılır.
 
 Əlavə: **🏠 Ev** təyin etsən, evə çatanda səfər özü bitir; **🔔 Bildiriş** açsan, yola çıxanda
 və çatanda kontaktlara səssiz xəbər gedir.
 
-Məxfilik: kontaktlar səni **yalnız həyəcan zamanı** görür. Koordinatlar yalnız səfər davam
-edərkən saxlanılır, səfər bitən kimi silinir; web panelə koordinat yazılmır (sadəcə «📍 Lokasiya»).
+Məxfilik: kontaktlar səni **yalnız həyəcan zamanı** görür. Koordinatlar və keçilən yol yalnız səfər
+davam edərkən saxlanılır, səfər bitən kimi silinir; web panelə koordinat və xəritə yazılmır
+(sadəcə «📍 Lokasiya» və «🗺 Marşrut xəritəsi (məxfi)»).
+
+Xəritə [OpenStreetMap](https://www.openstreetmap.org/copyright) plitələrindən çəkilir (Pillow lazımdır —
+`requirements.txt`-dədir). Plitələr yalnız həyəcan zamanı yüklənir. Xəritə serveri cavab verməsə,
+kontaktlara yenə də lokasiya gedir, panelin Xətalar səhifəsində xəbərdarlıq görünür.
+
+| Dəyişən | Nə üçün |
+|---------|---------|
+| `SAFETY_ROUTE_MAP=0` | Marşrut xəritəsini söndür (yalnız lokasiya göndərilsin) |
+| `SAFETY_TILE_URL` | Başqa xəritə provayderi, məs: `https://api.maptiler.com/maps/streets/256/{z}/{x}/{y}.png?key=...` |
+| `SAFETY_TILE_UA` | Xəritə sorğularının User-Agent-i |
 
 > ⚠️ Bot təcili yardım xidməti deyil və telefonda internet olmasa işləmir. Real təhlükədə **112**-yə zəng et.
 > Bot vaxtı Azərbaycan saatı ilə göstərir (`SAFETY_TZ_OFFSET=4`).

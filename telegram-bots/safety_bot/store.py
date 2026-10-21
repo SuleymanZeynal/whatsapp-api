@@ -13,6 +13,8 @@ from shared.db import _connect, init_db
 
 MAX_CONTACTS = 5
 INVITE_TTL = 24 * 3600
+POINT_STEP_M = 15        # marşrut üçün nöqtə bu qədər yerdəyişmədən sonra yazılır
+MAX_POINTS = 3000        # çox olsa seyrəldilir (hər ikincisi silinir)
 
 # Aktiv səfər statusları: active -> (vaxt bitdi / tərpənmir) warned -> alarm
 ACTIVE = ("active", "warned", "alarm")
@@ -63,10 +65,27 @@ def init() -> None:
                 anchor_lon   REAL,
                 moved_at     REAL,
                 left_home    INTEGER DEFAULT 0,
-                last_forward REAL               -- həyəcanda kontaktlara son lokasiya göndərişi
+                last_forward REAL,              -- həyəcanda kontaktlara son lokasiya göndərişi
+                last_map     REAL               -- həyəcanda kontaktlara son marşrut xəritəsi
             );
             CREATE INDEX IF NOT EXISTS idx_safety_trips_status ON safety_trips(status);
+            -- Səfərdə keçilən yol (yalnız səfər davam edərkən saxlanır)
+            CREATE TABLE IF NOT EXISTS safety_points (
+                trip_id INTEGER NOT NULL,
+                ts      REAL,
+                lat     REAL,
+                lon     REAL
+            );
+            CREATE INDEX IF NOT EXISTS idx_safety_points_trip ON safety_points(trip_id);
             """
+        )
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(safety_trips)")}
+        if "last_map" not in columns:
+            conn.execute("ALTER TABLE safety_trips ADD COLUMN last_map REAL")
+        # Bitmiş səfərlərdən qalmış nöqtələr (məs: bot səfər bitəndə çökübsə)
+        conn.execute(
+            f"DELETE FROM safety_points WHERE trip_id NOT IN "
+            f"(SELECT id FROM safety_trips WHERE status IN {ACTIVE})"
         )
 
 
@@ -208,11 +227,45 @@ def update_trip(trip_id: int, **fields) -> dict:
 
 
 def end_trip(trip_id: int, status: str = "done") -> None:
-    """Səfəri bitirir və koordinatları silir (məxfilik)."""
+    """Səfəri bitirir, koordinatları və keçilən yolu silir (məxfilik)."""
     update_trip(
         trip_id, status=status, ended=time.time(),
         last_lat=None, last_lon=None, anchor_lat=None, anchor_lon=None,
     )
+    with _connect() as conn:
+        conn.execute("DELETE FROM safety_points WHERE trip_id = ?", (trip_id,))
+
+
+def add_point(trip_id: int, lat: float, lon: float) -> None:
+    """Marşruta nöqtə əlavə edir (əvvəlkindən ən az POINT_STEP_M uzaqdırsa)."""
+    with _connect() as conn:
+        last = conn.execute(
+            "SELECT lat, lon FROM safety_points WHERE trip_id = ? ORDER BY rowid DESC LIMIT 1", (trip_id,)
+        ).fetchone()
+        if last and distance_m(last[0], last[1], lat, lon) < POINT_STEP_M:
+            return
+        conn.execute("INSERT INTO safety_points (trip_id, ts, lat, lon) VALUES (?,?,?,?)",
+                     (trip_id, time.time(), lat, lon))
+        count = conn.execute("SELECT COUNT(*) FROM safety_points WHERE trip_id = ?", (trip_id,)).fetchone()[0]
+        if count > MAX_POINTS:  # başlanğıc və son nöqtə qalır, aradakılar seyrəlir
+            conn.execute(
+                "DELETE FROM safety_points WHERE trip_id = ? AND rowid % 2 = 0 AND rowid NOT IN "
+                "(SELECT MIN(rowid) FROM safety_points WHERE trip_id = ? UNION "
+                " SELECT MAX(rowid) FROM safety_points WHERE trip_id = ?)",
+                (trip_id, trip_id, trip_id),
+            )
+
+
+def points(trip_id: int) -> list:
+    with _connect() as conn:
+        rows = conn.execute(
+            "SELECT ts, lat, lon FROM safety_points WHERE trip_id = ? ORDER BY rowid", (trip_id,)
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def route_length_m(pts) -> float:
+    return sum(distance_m(a["lat"], a["lon"], b["lat"], b["lon"]) for a, b in zip(pts, pts[1:]))
 
 
 # ---------------------------------------------------------------------------
