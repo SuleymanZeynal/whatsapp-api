@@ -1385,6 +1385,9 @@ a.name-link:hover { text-decoration: underline; }
 .dropzone.picked { border-style: solid; border-color: var(--quiz); }
 .upload-row { display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap; }
 .upload-row .select { width: 100%; height: 38px; }
+.page-range { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.page-range .mini-input { width: 84px; }
+.page-range small { flex-basis: 100%; }
 .upload-result { padding: 14px 16px; border-radius: 12px; font-size: 13.5px; }
 .upload-result.ok { background: var(--surface-2); border: 1px solid var(--border); }
 .upload-result.error { display: flex; gap: 8px; align-items: flex-start; background: var(--danger-soft); color: var(--danger); }
@@ -1655,4 +1658,89 @@ a.name-link:hover { text-decoration: underline; }
   .bc-row > * { flex-basis: 100%; }
   .bc-dedupe { margin-bottom: 0; }
   .bc-attach .toggle { margin-left: 0; }
+}
+
+/* ---------- İstifadəçilər ---------- */
+.u-filters { flex-wrap: wrap; }
+.u-filters .segmented { overflow-x: auto; max-width: 100%; }
+.u-filters .segmented button { flex: none; }
+.u-filters .segmented small { opacity: .65; font-weight: 500; }
+.u-table td { white-space: nowrap; }
+.u-table .u-status .meta { margin-top: 3px; }
+.user-dialog { width: min(640px, calc(100vw - 24px)); max-height: calc(100vh - 40px); padding: 0; overflow: hidden; }
+.user-dialog[open] { display: flex; flex-direction: column; }
+.ud-head { display: flex; align-items: center; gap: 12px; padding: 16px 18px; border-bottom: 1px solid var(--border); }
+.ud-head b { font-size: 16px; }
+.ud-body { overflow-y: auto; padding: 16px 18px 18px; }
+.ud-body h4 { margin: 18px 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.ud-bots { display: grid; gap: 10px; }
+.ud-bot { display: grid; grid-template-columns: auto 1fr auto; gap: 8px 12px; align-items: start; padding: 12px; border: 1px solid var(--border); border-radius: 12px; }
+.ud-facts { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px 14px; margin: 0; font-size: 13px; }
+.ud-facts dt { color: var(--muted); font-size: 11.5px; }
+.ud-facts dd { margin: 0; }
+.ud-log { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ud-log li { display: flex; gap: 10px; align-items: baseline; font-size: 13px; padding: 6px 0; border-bottom: 1px dashed var(--border); }
+.ud-actions { display: flex; justify-content: flex-end; margin-top: 16px; }
+@media (max-width: 520px) {
+  .ud-bot { grid-template-columns: 1fr; }
+}
+
+/* ---------- Mövzular ---------- */
+.topic-list { display: grid; gap: 8px; margin-bottom: 12px; }
+.topic-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 12px; }
+.topic-row .mini-input { min-width: 0; }
+.topic-count { white-space: nowrap; }
+.src-topic { display: inline-flex; align-items: center; gap: 4px; }
+.select.sm { height: 32px; padding: 0 8px; font-size: 12.5px; max-width: 170px; }
+.src-range { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px 12px 52px; }
+.src-range .mini-input { width: 72px; }
+#q-topic { max-width: 200px; }
+@media (max-width: 640px) {
+  .topic-row { flex-wrap: wrap; }
+  .src-range { padding-left: 12px; }
+}
+@media (max-width: 640px) { .source-row { flex-wrap: wrap; } }
+
+/* ---------- Test nəticələri ---------- */
+.r-subjects { display: grid; gap: 10px; }
+.r-subj { display: grid; grid-template-columns: minmax(110px, 180px) 1fr auto; gap: 12px; align-items: center; }
+.r-score { display: flex; align-items: center; gap: 8px; min-width: 120px; }
+.r-score b { font-size: 13px; min-width: 38px; text-align: right; }
+.r-bar { flex: 1; height: 8px; border-radius: 99px; background: var(--surface-2); border: 1px solid var(--border); overflow: hidden; }
+.r-bar span { display: block; height: 100%; border-radius: 99px; }
+.r-score.good .r-bar span { background: var(--success); }
+.r-score.mid .r-bar span { background: var(--warning); }
+.r-score.low .r-bar span { background: var(--danger); }
+.r-table td { white-space: nowrap; }
+.r-table tbody tr[data-sid] { cursor: pointer; }
+.r-counts b, .r-counts span { font-weight: 600; }
+.r-note { margin: 0 0 12px; }
+.r-hard { display: grid; gap: 12px; }
+#r-user-chip .i { width: 13px; height: 13px; }
+.r-dialog { width: min(860px, calc(100vw - 24px)); max-height: calc(100vh - 40px); padding: 0; overflow: hidden; }
+.r-dialog[open] { display: flex; flex-direction: column; }
+.rd-bar { display: flex; flex-direction: column; gap: 10px; padding: 10px 18px; border-bottom: 1px solid var(--border); background: var(--surface-2); }
+.rd-bar .segmented { overflow-x: auto; max-width: 100%; }
+.rd-map { display: flex; flex-wrap: wrap; gap: 4px; max-height: 76px; overflow-y: auto; }
+.rd-dot { display: grid; place-items: center; min-width: 26px; height: 22px; padding: 0 4px; border-radius: 6px; font-size: 11px; font-weight: 600; color: #fff; }
+.rd-dot.correct { background: var(--success); }
+.rd-dot.wrong { background: var(--danger); }
+.rd-dot.blank, .rd-dot.deleted { background: var(--muted); }
+.rd-q { padding: 14px; border: 1px solid var(--border); border-radius: 14px; margin-bottom: 12px; }
+.rd-q.wrong { border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); }
+.rd-q.correct { opacity: .85; }
+.rd-q .q-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.rd-ans { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.rd-ans .tag { font-size: 12.5px; padding: 3px 10px; }
+.q-opts li.mine { background: var(--danger-soft); color: var(--danger); font-weight: 600; }
+@media (max-width: 640px) {
+  .r-subj { grid-template-columns: 1fr; gap: 4px; }
+}
+@media (max-width: 720px) {
+  .u-table tbody tr, .r-table tbody tr { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+  .u-table td:first-child, .r-table td:first-child { flex: 1 1 calc(100% - 64px); min-width: 0; }
+  .u-table td, .r-table td { white-space: normal; }
+  .r-table .r-score { min-width: 150px; }
+  .r-table td.actions, .u-table td.actions { margin-left: auto; }
+  .u-table td[data-label]::before { content: attr(data-label) ": "; color: var(--muted); font-size: 12px; }
 }

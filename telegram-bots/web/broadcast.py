@@ -2,7 +2,7 @@
 Toplu mesaj: seçilmiş botların bütün istifadəçilərinə mesaj (mətn, fayl, link düyməsi).
 
 • Alıcılar — botlara yazmış istifadəçilər (events cədvəli), paneldə bloklananlar çıxılır
-• Eyni adam bir neçə botdan istifadə edirsə, istəyə görə yalnız bir dəfə (ən son yazdığı botdan) alır
+• Eyni adam bir neçə botdan istifadə edirsə, mesajı hər botdan alır (istəyə görə: yalnız bir dəfə)
 • Botu bloklamış / hesabı silinmiş istifadəçilər yadda saxlanılır — yenidən yazana qədər onlara göndərilmir
 • Telegram limitinə görə saniyədə ~25 mesaj; "Too Many Requests" gələndə gözləyib təkrar edir
 • Fonda işləyir, irəliləyiş bazada saxlanılır, istənilən vaxt dayandırmaq olar
@@ -16,6 +16,7 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 
+from shared import members
 from shared.db import _connect, blocked_ids, init_db, log_outgoing
 
 SEND_DELAY = 0.04            # ~25 mesaj/saniyə (Telegram: bütün çatlara ~30/san)
@@ -83,7 +84,7 @@ def _now() -> str:
 # ---------------------------------------------------------------------------
 # Alıcılar
 # ---------------------------------------------------------------------------
-def audience(bots, days: int = 0, dedupe: bool = True) -> dict:
+def audience(bots, days: int = 0, dedupe: bool = False) -> dict:
     """{"recipients": [...], "per_bot": {...}, "excluded": {...}}"""
     bots = [b for b in bots if b]
     if not bots:
@@ -185,6 +186,9 @@ def _mark_unreachable(bot: str, chat_id: int, reason: str) -> None:
     with _connect() as conn:
         conn.execute("INSERT OR REPLACE INTO broadcast_unreachable (bot, chat_id, ts, reason) VALUES (?,?,?,?)",
                      (bot, chat_id, _now(), reason))
+    status = members.status_from_error(reason)
+    if status:  # İstifadəçilər səhifəsində "botu bloklayıb"
+        members.set_status(bot, chat_id, status)
 
 
 def _file_id(result: dict, field: str):

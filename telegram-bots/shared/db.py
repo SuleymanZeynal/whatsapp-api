@@ -305,8 +305,15 @@ def make_error_handler(bot_name: str):
 
 def run_bot(app, bot_name: str) -> None:
     """Botu işə salır; bot çökərsə (məs: səhv token) səbəbi panelə yazılır."""
+    from telegram import Update
+    from telegram.ext import TypeHandler
+
+    from shared.members import make_tracker
+
+    # İstifadəçi siyahısı (panel → İstifadəçilər): hər yeniləmə, o cümlədən "botu blokladı"
+    app.add_handler(TypeHandler(Update, make_tracker(bot_name)), group=-10)
     try:
-        app.run_polling()
+        app.run_polling(allowed_updates=Update.ALL_TYPES)  # my_chat_member (blok) da gəlsin
     except Exception as exc:  # noqa: BLE001
         log_error(
             bot_name,

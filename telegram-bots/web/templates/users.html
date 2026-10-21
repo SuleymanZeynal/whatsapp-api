@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}İstifadəçilər{% endblock %}
+
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>İstifadəçilər</h1>
+    <p class="sub">Hər botun istifadəçiləri: kim nə vaxt başladıb, neçə dəfə yenidən başladıb, son nə vaxt istifadə edib, kim botu bloklayıb.</p>
+  </div>
+  <a class="btn ghost sm" id="u-csv" href="/api/users.csv"><svg class="i"><use href="#i-download"/></svg>Excel (CSV)</a>
+</header>
+
+<section class="kpis">
+  <div class="card kpi">
+    <span class="kpi-icon accent"><svg class="i"><use href="#i-users"/></svg></span>
+    <div><div class="kpi-val" id="k-people">–</div><div class="kpi-label" id="k-people-label">İstifadəçi</div></div>
+  </div>
+  <div class="card kpi">
+    <span class="kpi-icon success"><svg class="i"><use href="#i-calendar"/></svg></span>
+    <div><div class="kpi-val" id="k-week">–</div><div class="kpi-label">Son 7 gündə aktiv</div></div>
+  </div>
+  <div class="card kpi">
+    <span class="kpi-icon info"><svg class="i"><use href="#i-plus"/></svg></span>
+    <div><div class="kpi-val" id="k-new">–</div><div class="kpi-label">Bu həftə yeni</div></div>
+  </div>
+  <div class="card kpi">
+    <span class="kpi-icon danger"><svg class="i"><use href="#i-ban"/></svg></span>
+    <div><div class="kpi-val" id="k-blocked">–</div><div class="kpi-label">Botu bloklayıb</div></div>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <div class="filters u-filters">
+      <div class="segmented" id="u-bot" role="group" aria-label="Bot">
+        <button type="button" data-v="" class="on">Hamısı</button>
+        {% for b in bots %}<button type="button" data-v="{{ b.key }}">{{ b.label }} <small data-n="{{ b.key }}"></small></button>{% endfor %}
+      </div>
+      <select class="select" id="u-status" aria-label="Status">
+        <option value="">Bütün statuslar</option>
+        <option value="active">Aktiv</option>
+        <option value="inactive">30+ gündür yazmayıb</option>
+        <option value="blocked">Botu bloklayıb</option>
+        <option value="deleted">Hesabı silinib</option>
+        <option value="panel">Paneldə bloklanıb</option>
+      </select>
+      <select class="select" id="u-sort" aria-label="Sıralama">
+        <option value="last">Son istifadə</option>
+        <option value="first">Ən yeni gələnlər</option>
+        <option value="oldest">Ən köhnə istifadəçilər</option>
+        <option value="messages">Ən aktivlər</option>
+        <option value="starts">Ən çox yenidən başladanlar</option>
+        <option value="blocked">Son bloklayanlar</option>
+      </select>
+      <label class="search">
+        <svg class="i"><use href="#i-search"/></svg>
+        <input id="u-q" type="search" placeholder="Ad, @istifadəçi və ya ID">
+      </label>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table class="table u-table" id="u-table">
+      <thead>
+        <tr><th>İstifadəçi</th><th>Bot</th><th>Status</th><th>İlk başlama</th><th>Son istifadə</th>
+          <th title="/start sayı — ilk başlama + yenidən başlatmalar">/start</th><th>Mesaj</th><th>Dil</th><th></th></tr>
+      </thead>
+      <tbody id="u-rows"></tbody>
+    </table>
+    <div class="table-foot" id="u-foot" hidden>
+      <span id="u-shown"></span>
+      <button class="btn sm secondary" type="button" id="u-more">Daha çox göstər</button>
+    </div>
+    <div class="empty" id="u-empty" hidden>
+      <svg class="i"><use href="#i-users"/></svg>
+      <b id="u-empty-title">Hələ istifadəçi yoxdur</b>
+      <span id="u-empty-text">Botlara yazan kimi burada görünəcək.</span>
+    </div>
+  </div>
+</section>
+
+<dialog class="modal user-dialog" id="u-dialog">
+  <div class="ud-head">
+    <span class="uava" id="ud-ava"></span>
+    <div class="grow min0"><b id="ud-name"></b><div class="meta" id="ud-meta"></div></div>
+    <button class="icon-btn sm" type="button" id="ud-close" aria-label="Bağla">✕</button>
+  </div>
+  <div class="ud-body" id="ud-body"></div>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='users.js') }}"></script>
+{% endblock %}

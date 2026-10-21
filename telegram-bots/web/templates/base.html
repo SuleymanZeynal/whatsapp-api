@@ -27,11 +27,17 @@
         <a href="{{ url_for('chats') }}" class="{{ 'active' if active == 'chats' }}">
           <svg class="i"><use href="#i-chats"/></svg><span>Söhbətlər</span>
         </a>
+        <a href="{{ url_for('users_page') }}" class="{{ 'active' if active == 'users' }}">
+          <svg class="i"><use href="#i-users"/></svg><span>İstifadəçilər</span>
+        </a>
         <a href="{{ url_for('broadcast_page') }}" class="{{ 'active' if active == 'broadcast' }}">
           <svg class="i"><use href="#i-megaphone"/></svg><span>Toplu mesaj</span>
         </a>
         <a href="{{ url_for('quiz') }}" class="{{ 'active' if active == 'quiz' }}">
           <svg class="i"><use href="#i-quiz"/></svg><span>Testlər</span>
+        </a>
+        <a href="{{ url_for('quiz_results_page') }}" class="{{ 'active' if active == 'results' }}">
+          <svg class="i"><use href="#i-trophy"/></svg><span>Test nəticələri</span>
         </a>
         <a href="{{ url_for('errors') }}" class="{{ 'active' if active == 'errors' }}">
           <svg class="i"><use href="#i-alert"/></svg><span>Xətalar</span>

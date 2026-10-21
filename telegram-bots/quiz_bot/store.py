@@ -96,6 +96,18 @@ def init() -> None:
         for column in ("image", "tg_file_id", "instruction"):
             if column not in columns:
                 conn.execute(f"ALTER TABLE quiz_questions ADD COLUMN {column} TEXT")
+        # Mövzular (kateqoriyalar): hər fənnin öz mövzuları, sual bir mövzuya aid ola bilər
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS quiz_topics (id INTEGER PRIMARY KEY AUTOINCREMENT, subject TEXT NOT NULL, "
+            "name TEXT NOT NULL, position INTEGER DEFAULT 0)"
+        )
+        if "topic_id" not in columns:
+            conn.execute("ALTER TABLE quiz_questions ADD COLUMN topic_id INTEGER")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_quiz_q_topic ON quiz_questions(topic_id)")
+        if "topic_id" not in {row[1] for row in conn.execute("PRAGMA table_info(quiz_sessions)")}:
+            conn.execute("ALTER TABLE quiz_sessions ADD COLUMN topic_id INTEGER")
+        if "pages" not in {row[1] for row in conn.execute("PRAGMA table_info(quiz_sources)")}:
+            conn.execute("ALTER TABLE quiz_sources ADD COLUMN pages TEXT")  # "120-150"; boş = bütün PDF
         if "msg_photo" not in {row[1] for row in conn.execute("PRAGMA table_info(quiz_sessions)")}:
             conn.execute("ALTER TABLE quiz_sessions ADD COLUMN msg_photo INTEGER DEFAULT 0")
         if not conn.execute("SELECT 1 FROM quiz_subjects LIMIT 1").fetchone():
@@ -169,6 +181,80 @@ def add_subject(name: str, emoji: str = "📘", exam_count: int = 0) -> str:
 
 
 # ---------------------------------------------------------------------------
+# Mövzular (kateqoriyalar)
+# ---------------------------------------------------------------------------
+def topics(subject_key=None) -> list:
+    """Mövzular + sual sayları. subject_key verilməsə — bütün fənlərin mövzuları."""
+    where, params = ("WHERE t.subject = ?", [subject_key]) if subject_key else ("", [])
+    with _connect() as conn:
+        rows = conn.execute(
+            f"""
+            SELECT t.*, COUNT(q.id) AS total,
+                   SUM(CASE WHEN q.active = 1 AND q.issues = '[]' THEN 1 ELSE 0 END) AS ready
+              FROM quiz_topics t LEFT JOIN quiz_questions q ON q.topic_id = t.id
+              {where} GROUP BY t.id ORDER BY t.subject, t.position, t.id
+            """,
+            params,
+        ).fetchall()
+    return [dict(r, ready=r["ready"] or 0) for r in rows]
+
+
+def topic(topic_id):
+    if not topic_id:
+        return None
+    with _connect() as conn:
+        r = conn.execute("SELECT * FROM quiz_topics WHERE id = ?", (topic_id,)).fetchone()
+    return dict(r) if r else None
+
+
+def add_topic(subject_key: str, name: str) -> int:
+    with _connect() as conn:
+        existing = conn.execute("SELECT id FROM quiz_topics WHERE subject = ? AND name = ?", (subject_key, name)).fetchone()
+        if existing:
+            return existing[0]
+        pos = conn.execute("SELECT COALESCE(MAX(position), 0) + 1 FROM quiz_topics WHERE subject = ?",
+                           (subject_key,)).fetchone()[0]
+        return conn.execute("INSERT INTO quiz_topics (subject, name, position) VALUES (?,?,?)",
+                            (subject_key, name, pos)).lastrowid
+
+
+def rename_topic(topic_id: int, name: str) -> None:
+    with _connect() as conn:
+        conn.execute("UPDATE quiz_topics SET name = ? WHERE id = ?", (name, topic_id))
+
+
+def delete_topic(topic_id: int) -> int:
+    """Mövzu silinir, sualları qalır (mövzusuz olur)."""
+    with _connect() as conn:
+        n = conn.execute("UPDATE quiz_questions SET topic_id = NULL WHERE topic_id = ?", (topic_id,)).rowcount
+        conn.execute("DELETE FROM quiz_topics WHERE id = ?", (topic_id,))
+    return n
+
+
+def set_topic(topic_id, *, ids=None, source_id=None, num_from=None, num_to=None) -> int:
+    """Suallara mövzu təyin edir: konkret suallar, bütöv PDF və ya PDF-də nömrə aralığı (məs: 1–25)."""
+    where, params = [], []
+    if ids is not None:
+        ids = [int(i) for i in ids] or [0]
+        where.append(f"id IN ({','.join('?' for _ in ids)})")
+        params += ids
+    if source_id is not None:
+        where.append("source_id = ?")
+        params.append(source_id)
+    if num_from is not None:
+        where.append("num >= ?")
+        params.append(num_from)
+    if num_to is not None:
+        where.append("num <= ?")
+        params.append(num_to)
+    if not where:
+        return 0
+    with _connect() as conn:
+        return conn.execute(f"UPDATE quiz_questions SET topic_id = ? WHERE {' AND '.join(where)}",
+                            [topic_id or None] + params).rowcount
+
+
+# ---------------------------------------------------------------------------
 # Suallar
 # ---------------------------------------------------------------------------
 def validate(text, options, correct, correct_text) -> list:
@@ -195,16 +281,63 @@ def _row(r) -> dict:
     return d
 
 
-def save_parsed(subject_key: str, filename: str, result) -> dict:
-    """Parser nəticəsini bazaya yazır. Təkrar suallar (eyni fəndə) buraxılır."""
-    added = skipped = problems = 0
+def _answer_key(rows):
+    """Sualın PDF-dəki yeri: (nömrə, bu nömrənin neçənci dəfə gəldiyi) — bölmələr 1-dən yenidən başlayır."""
+    seen, keys = {}, []
+    for num in rows:
+        seen[num] = seen.get(num, 0) + 1
+        keys.append((num, seen[num]))
+    return keys
+
+
+def _take_over(conn, subject_key, filename, pages) -> tuple:
+    """
+    Eyni fənnə eyni PDF (eyni səhifə aralığı) yenidən yüklənir — köhnə versiya silinir,
+    amma paneldə işarələnmiş cavablar yeni suallara köçürülür (sual nömrəsinə görə).
+    """
+    old = [r[0] for r in conn.execute(
+        "SELECT id FROM quiz_sources WHERE subject = ? AND filename = ? AND IFNULL(pages, '') = ?",
+        (subject_key, filename, pages or ""))]
+    answers = {}
+    for sid in old:
+        rows = conn.execute("SELECT num, correct, correct_text, topic_id FROM quiz_questions WHERE source_id = ? "
+                            "ORDER BY id", (sid,)).fetchall()
+        for key, r in zip(_answer_key([r["num"] for r in rows]), rows):
+            if r["correct"] is not None or r["correct_text"] or r["topic_id"]:
+                answers[key] = (r["correct"], r["correct_text"], r["topic_id"])
+        _remove_images(conn.execute("SELECT image FROM quiz_questions WHERE source_id = ?", (sid,)).fetchall())
+        conn.execute("DELETE FROM quiz_questions WHERE source_id = ?", (sid,))
+        conn.execute("DELETE FROM quiz_sources WHERE id = ?", (sid,))
+    return len(old), answers
+
+
+def save_parsed(subject_key: str, filename: str, result, topic_id=None) -> dict:
+    """
+    Parser nəticəsini bazaya yazır. Təkrar suallar (eyni fəndə) buraxılır.
+    Eyni fayl (eyni səhifə aralığı) əvvəl yüklənibsə, köhnəsini əvəz edir — işarələnmiş cavablar qalır.
+    """
+    added = skipped = problems = carried = 0
     problem_list = []  # yalnız əlavə olunan problemli suallar
     now = time.time()
+    page_range = getattr(result, "page_range", None)
+    pages = f"{page_range[0]}-{page_range[1]}" if page_range else None
     with _connect() as conn:
-        cur = conn.execute("INSERT INTO quiz_sources (subject, filename, created) VALUES (?,?,?)",
-                           (subject_key, filename, now))
+        replaced, old_answers = _take_over(conn, subject_key, filename, pages)
+        cur = conn.execute("INSERT INTO quiz_sources (subject, filename, created, pages) VALUES (?,?,?,?)",
+                           (subject_key, filename, now, pages))
         source_id = cur.lastrowid
-        for q in result.questions:
+        keys = _answer_key([q.num for q in result.questions])
+        for q, key in zip(result.questions, keys):
+            q_topic = topic_id
+            if key in old_answers:  # paneldə işarələnən/düzəldilən cavab PDF-dəkindən üstündür
+                correct, correct_text, old_topic = old_answers[key]
+                q_topic = topic_id or old_topic
+                if q.options and correct is not None and correct < len(q.options):
+                    carried += q.correct != correct
+                    q.correct = correct
+                elif not q.options and correct_text and not q.correct_text:
+                    q.correct_text = correct_text
+                    carried += 1
             issues = validate(q.text or ("şəkil" if q.image else ""), q.options, q.correct, q.correct_text)
             fingerprint = q.fingerprint()
             image_name = None
@@ -213,11 +346,11 @@ def save_parsed(subject_key: str, filename: str, result) -> dict:
             try:
                 conn.execute(
                     "INSERT INTO quiz_questions (subject, source_id, num, text, passage, options, correct, "
-                    "correct_text, fingerprint, issues, active, created, image, instruction) "
-                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    "correct_text, fingerprint, issues, active, created, image, instruction, topic_id) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (subject_key, source_id, q.num, q.text, q.passage, json.dumps(q.options, ensure_ascii=False),
                      q.correct, q.correct_text, fingerprint, json.dumps(issues, ensure_ascii=False),
-                     1, now, image_name, getattr(q, "instruction", None)),
+                     1, now, image_name, getattr(q, "instruction", None), q_topic),
                 )
             except Exception as exc:  # noqa: BLE001
                 if "UNIQUE" not in str(exc):
@@ -235,7 +368,7 @@ def save_parsed(subject_key: str, filename: str, result) -> dict:
         conn.execute("UPDATE quiz_sources SET added = ?, skipped = ?, problems = ? WHERE id = ?",
                      (added, skipped, problems, source_id))
     return {"source_id": source_id, "added": added, "skipped": skipped, "problems": problems,
-            "problem_list": problem_list}
+            "replaced": replaced, "carried": carried, "problem_list": problem_list}
 
 
 def question(qid: int):
@@ -254,11 +387,18 @@ def questions_by_ids(ids) -> dict:
     return {r["id"]: _row(r) for r in rows}
 
 
-def list_questions(subject_key=None, query="", problems_only=False, offset=0, limit=50, oldest_first=False):
+def list_questions(subject_key=None, query="", problems_only=False, offset=0, limit=50, oldest_first=False,
+                   topic_id=None):
+    """topic_id: mövzunun id-si, "none" — mövzusuz suallar, None — hamısı."""
     where, params = [], []
     if subject_key:
         where.append("subject = ?")
         params.append(subject_key)
+    if topic_id == "none":
+        where.append("topic_id IS NULL")
+    elif topic_id:
+        where.append("topic_id = ?")
+        params.append(int(topic_id))
     if query:
         where.append("(text LIKE ? OR options LIKE ? OR passage LIKE ?)")
         params += [f"%{query}%"] * 3
@@ -324,7 +464,10 @@ def delete_question(qid: int) -> None:
 def sources() -> list:
     with _connect() as conn:
         rows = conn.execute(
-            "SELECT s.*, (SELECT COUNT(*) FROM quiz_questions q WHERE q.source_id = s.id) AS remaining "
+            "SELECT s.*, (SELECT COUNT(*) FROM quiz_questions q WHERE q.source_id = s.id) AS remaining, "
+            # bütün sualları eyni mövzudadırsa — o mövzu (0 = mövzusuz), qarışıqdırsa -1
+            "(SELECT CASE WHEN COUNT(DISTINCT IFNULL(q.topic_id, 0)) = 1 THEN MAX(IFNULL(q.topic_id, 0)) "
+            "ELSE -1 END FROM quiz_questions q WHERE q.source_id = s.id) AS topic_id "
             "FROM quiz_sources s ORDER BY s.id DESC"
         ).fetchall()
     return [dict(r) for r in rows]
@@ -344,15 +487,16 @@ def delete_source(source_id: int) -> int:
 _READY = "q.active = 1 AND q.issues = '[]'"
 
 
-def pick(user_id: int, subject_key: str, count: int) -> list:
+def pick(user_id: int, subject_key: str, count: int, topic_id=None) -> list:
     """Hazır suallardan seçir: əvvəlcə istifadəçinin görmədikləri, sonra az gördükləri."""
+    topic_sql = "AND q.topic_id = ?" if topic_id else ""
     with _connect() as conn:
         rows = conn.execute(
             f"""
             SELECT q.id, (SELECT COUNT(*) FROM quiz_answers a WHERE a.user_id = ? AND a.question_id = q.id) AS seen
-              FROM quiz_questions q WHERE q.subject = ? AND {_READY}
+              FROM quiz_questions q WHERE q.subject = ? AND {_READY} {topic_sql}
             """,
-            (user_id, subject_key),
+            (user_id, subject_key, *([int(topic_id)] if topic_id else [])),
         ).fetchall()
     rows = [(r["seen"], random.random(), r["id"]) for r in rows]
     rows.sort()
@@ -397,14 +541,15 @@ def _session(r) -> dict:
     return d
 
 
-def create_session(user_id, mode, kind, subject_key, qids, orders, minutes=None) -> dict:
+def create_session(user_id, mode, kind, subject_key, qids, orders, minutes=None, topic_id=None) -> dict:
     now = time.time()
     with _connect() as conn:
         cur = conn.execute(
-            "INSERT INTO quiz_sessions (user_id, mode, kind, subject, qids, orders, answers, pos, started, deadline, total) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO quiz_sessions (user_id, mode, kind, subject, qids, orders, answers, pos, started, deadline, "
+            "total, topic_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
             (user_id, mode, kind, subject_key, json.dumps(qids), json.dumps(orders),
-             json.dumps([None] * len(qids)), 0, now, now + minutes * 60 if minutes else None, len(qids)),
+             json.dumps([None] * len(qids)), 0, now, now + minutes * 60 if minutes else None, len(qids),
+             topic_id or None),
         )
         sid = cur.lastrowid
     return get_session(sid)
@@ -472,3 +617,101 @@ def panel_stats() -> dict:
         ).fetchone()
         answers = conn.execute("SELECT COUNT(*) FROM quiz_answers").fetchone()[0]
     return {"tests": row["tests"], "users": row["users"], "avg": round(row["avg"] or 0, 1), "answers": answers}
+
+
+# ---------------------------------------------------------------------------
+# Panel: nəticələr
+# ---------------------------------------------------------------------------
+def results(subject_key=None, kind=None, mode=None, user_ids=None, offset=0, limit=50) -> tuple:
+    """Bitmiş testlər (ən yenisi birinci). subject_key="full" — tam magistr testləri."""
+    where, params = ["finished IS NOT NULL", "total > 0"], []
+    if subject_key == "full":
+        where.append("kind = 'full'")
+    elif subject_key == "mistakes":
+        where.append("kind = 'mistakes'")
+    elif subject_key:
+        where.append("subject = ?")
+        params.append(subject_key)
+    if mode in ("exam", "practice"):
+        where.append("mode = ?")
+        params.append(mode)
+    if user_ids is not None:
+        ids = [int(i) for i in user_ids] or [0]
+        where.append(f"user_id IN ({','.join('?' for _ in ids)})")
+        params += ids
+    sql = " WHERE " + " AND ".join(where)
+    with _connect() as conn:
+        total = conn.execute(f"SELECT COUNT(*) FROM quiz_sessions{sql}", params).fetchone()[0]
+        rows = conn.execute(f"SELECT * FROM quiz_sessions{sql} ORDER BY finished DESC LIMIT ? OFFSET ?",
+                            params + [limit, offset]).fetchall()
+    out = []
+    for r in rows:
+        s = _session(r)
+        answered = sum(a is not None for a in s["answers"])
+        out.append({k: s[k] for k in ("id", "user_id", "mode", "kind", "subject", "topic_id", "started",
+                                       "finished", "total", "correct")}
+                   | {"answered": answered, "wrong": answered - (s["correct"] or 0),
+                      "blank": s["total"] - answered, "seconds": (s["finished"] or 0) - (s["started"] or 0)})
+    return total, out
+
+
+def results_summary() -> dict:
+    week = time.time() - 7 * 86400
+    with _connect() as conn:
+        r = conn.execute(
+            "SELECT COUNT(*) AS tests, COUNT(DISTINCT user_id) AS users, "
+            "AVG(100.0 * correct / total) AS avg, SUM(finished >= ?) AS week, "
+            "SUM(kind = 'full') AS full_tests, AVG(CASE WHEN kind = 'full' THEN 100.0 * correct / total END) AS full_avg "
+            "FROM quiz_sessions WHERE finished IS NOT NULL AND total > 0", (week,)).fetchone()
+        per_subject = [dict(x) for x in conn.execute(
+            """SELECT q.subject, COUNT(*) AS answered, SUM(a.correct) AS correct
+                 FROM quiz_answers a JOIN quiz_questions q ON q.id = a.question_id GROUP BY q.subject""")]
+    return {"tests": r["tests"] or 0, "users": r["users"] or 0, "avg": round(r["avg"] or 0, 1),
+            "week": r["week"] or 0, "full_tests": r["full_tests"] or 0, "full_avg": round(r["full_avg"] or 0, 1),
+            "per_subject": per_subject}
+
+
+def leaderboard(limit: int = 100) -> list:
+    """İstifadəçilər üzrə: test sayı, orta/ən yaxşı nəticə, cavab dəqiqliyi."""
+    with _connect() as conn:
+        rows = conn.execute(
+            """
+            SELECT s.user_id, COUNT(*) AS tests, AVG(100.0 * s.correct / s.total) AS avg,
+                   MAX(100.0 * s.correct / s.total) AS best, MAX(s.finished) AS last,
+                   SUM(s.kind = 'full') AS full_tests,
+                   MAX(CASE WHEN s.kind = 'full' THEN 100.0 * s.correct / s.total END) AS full_best,
+                   (SELECT COUNT(*) FROM quiz_answers a WHERE a.user_id = s.user_id) AS answered,
+                   (SELECT SUM(a.correct) FROM quiz_answers a WHERE a.user_id = s.user_id) AS right_answers
+              FROM quiz_sessions s WHERE s.finished IS NOT NULL AND s.total > 0
+             GROUP BY s.user_id ORDER BY last DESC LIMIT ?
+            """, (limit,)).fetchall()
+    return [dict(r, avg=round(r["avg"] or 0, 1), best=round(r["best"] or 0),
+                 full_best=None if r["full_best"] is None else round(r["full_best"])) for r in rows]
+
+
+def hardest(subject_key=None, min_answers: int = 3, limit: int = 50) -> list:
+    """
+    Ən çox səhv edilən suallar. Çox vaxt ya sual həqiqətən çətindir, ya da düzgün cavab
+    səhv işarələnib — paneldə yoxlamaq üçün.
+    """
+    where, params = "", [min_answers]
+    if subject_key:
+        where, params = "AND q.subject = ?", [subject_key, min_answers]
+    with _connect() as conn:
+        rows = conn.execute(
+            f"""
+            SELECT q.*, COUNT(a.id) AS answered, SUM(a.correct) AS right_answers,
+                   100.0 * SUM(a.correct) / COUNT(a.id) AS rate
+              FROM quiz_answers a JOIN quiz_questions q ON q.id = a.question_id
+             WHERE 1 = 1 {where}
+             GROUP BY q.id HAVING COUNT(a.id) >= ? ORDER BY rate ASC, answered DESC LIMIT ?
+            """, params + [limit]).fetchall()
+    return [_row(r) | {"rate": round(r["rate"] or 0)} for r in rows]
+
+
+def user_sessions_summary(user_id: int) -> dict:
+    with _connect() as conn:
+        r = conn.execute(
+            "SELECT COUNT(*) AS tests, AVG(100.0 * correct / total) AS avg, MAX(100.0 * correct / total) AS best "
+            "FROM quiz_sessions WHERE user_id = ? AND finished IS NOT NULL AND total > 0", (user_id,)).fetchone()
+    return {"tests": r["tests"] or 0, "avg": round(r["avg"] or 0), "best": round(r["best"] or 0)}

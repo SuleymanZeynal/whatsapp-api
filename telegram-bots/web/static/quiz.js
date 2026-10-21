@@ -1,8 +1,10 @@
 /* Testlər: PDF test bankları, suallar, tam imtahanın quruluşu (quiz_bot). */
 
 const L = "ABCDE";
-const qs = { subject: "", q: "", problems: false, offset: 0, items: [], total: 0 };
+const qs = { subject: "", topic: "", q: "", problems: false, offset: 0, items: [], total: 0 };
 let SUBJ = {};
+let TOPICS = [];
+let topicSubject = "";
 let pickedFile = null;
 
 /* ---- ümumi məlumat ---- */
@@ -10,6 +12,8 @@ async function loadSummary() {
   let data;
   try { data = await api("/api/quiz/summary"); } catch (err) { toast(err.message, "error"); return; }
   SUBJ = Object.fromEntries(data.subjects.map(s => [s.key, s]));
+  TOPICS = data.topics;
+  if (!SUBJ[topicSubject]) topicSubject = data.subjects[0]?.key || "";
   const ready = data.subjects.reduce((a, s) => a + s.ready, 0);
   const problems = data.subjects.reduce((a, s) => a + s.problems, 0);
   $("#k-ready").textContent = ready;
@@ -24,6 +28,9 @@ async function loadSummary() {
   const keep = sel.value;
   sel.innerHTML = data.subjects.map(s => `<option value="${esc(s.key)}">${esc(s.emoji)} ${esc(s.name)}</option>`).join("");
   if (keep && SUBJ[keep]) sel.value = keep;
+  fillUploadTopics();
+  renderTopics();
+  fillTopicFilter();
 
   // tam testin quruluşu
   $("#subj-list").innerHTML = data.subjects.map(s => `
@@ -51,6 +58,58 @@ async function loadSummary() {
   renderSources(data.sources);
 }
 
+/* ---- mövzular ---- */
+function subjectTopics(subject) { return TOPICS.filter(t => t.subject === subject); }
+
+function topicOptions(subject, selected, withMixed) {
+  const sel = Number(selected) || 0;
+  return (withMixed && Number(selected) === -1 ? `<option value="-1" selected disabled>Qarışıq</option>` : "") +
+    `<option value="0"${sel === 0 ? " selected" : ""}>Mövzusuz</option>` +
+    subjectTopics(subject).map(t => `<option value="${t.id}"${t.id === sel ? " selected" : ""}>${esc(t.name)}</option>`).join("");
+}
+
+function fillUploadTopics(selected) {
+  const sel = $("#upload-topic");
+  const keep = selected ?? sel.value;
+  sel.innerHTML = `<option value="0">— Mövzusuz —</option>` +
+    subjectTopics($("#upload-subject").value).map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join("") +
+    `<option value="new">➕ Yeni mövzu…</option>`;
+  sel.value = $(`option[value="${keep}"]`, sel) && keep !== "new" ? keep : "0";
+}
+
+function renderTopics() {
+  const seg = $("#t-subject");
+  seg.innerHTML = Object.values(SUBJ).map(s =>
+    `<button type="button" data-v="${esc(s.key)}" class="${s.key === topicSubject ? "on" : ""}">${esc(s.emoji)} ${esc(s.name)}</button>`).join("");
+  const list = subjectTopics(topicSubject);
+  $("#topic-list").innerHTML = list.length ? list.map(t => `
+    <div class="topic-row" data-id="${t.id}">
+      <span class="topic-ico">🗂</span>
+      <input class="mini-input grow" value="${esc(t.name)}" maxlength="60" data-rename aria-label="Mövzunun adı">
+      <span class="muted small topic-count">${t.ready} hazır${t.total > t.ready ? ` / ${t.total}` : ""} sual</span>
+      <button class="btn ghost sm" type="button" data-show>Suallar</button>
+      <button class="icon-btn sm danger" type="button" data-del-topic title="Mövzunu sil" aria-label="Mövzunu sil">${icon("trash")}</button>
+    </div>`).join("")
+    : `<p class="muted small">Bu fəndə hələ mövzu yoxdur. Aşağıdan əlavə et (məs: Məntiq → «Ədədi ardıcıllıqlar», «Cədvəllər»).</p>`;
+}
+
+function fillTopicFilter() {
+  const sel = $("#q-topic");
+  const list = qs.subject ? subjectTopics(qs.subject) : TOPICS;
+  sel.innerHTML = `<option value="">Bütün mövzular</option><option value="none">Mövzusuz</option>` +
+    list.map(t => `<option value="${t.id}">${qs.subject ? "" : `${esc(SUBJ[t.subject]?.emoji || "")} `}${esc(t.name)}</option>`).join("");
+  sel.value = $(`option[value="${qs.topic}"]`, sel) ? qs.topic : "";
+  qs.topic = sel.value;
+}
+
+async function newTopic(subject) {
+  const name = (window.prompt(`Yeni mövzunun adı (${SUBJ[subject]?.name || ""}):`) || "").trim();
+  if (!name) return null;
+  const r = await post("/api/quiz/topics", { subject, name });
+  toast("Mövzu əlavə olundu");
+  return r.id;
+}
+
 function updateTotal() {
   const counts = $$("#subj-list input").map(i => Math.min(Number(i.value) || 0, SUBJ[i.name.slice(6)]?.ready ?? 0));
   const wanted = $$("#subj-list input").reduce((a, i) => a + (Number(i.value) || 0), 0);
@@ -70,12 +129,24 @@ function renderSources(list) {
     return `<div class="source-row" data-id="${s.id}">
       <span class="source-icon">${icon("file")}</span>
       <div class="grow min0">
-        <b class="ellipsis">${esc(s.filename)}</b>
+        <b class="ellipsis">${esc(s.filename)}${s.pages ? ` <span class="muted">· səh. ${esc(s.pages)}</span>` : ""}</b>
         <div class="muted small">${esc(subj.emoji)} ${esc(subj.name)} · ${relTime(new Date(s.created * 1000).toISOString())}
           · ${s.remaining} sual${s.skipped ? ` · ${s.skipped} təkrar buraxılıb` : ""}${s.problems ? ` · <span class="warn-text">${s.problems} problemli</span>` : ""}</div>
       </div>
+      <label class="src-topic" title="Bu PDF-in bütün suallarının mövzusu">🗂
+        <select class="select sm" data-src-topic>${topicOptions(s.subject, s.topic_id, true)}</select></label>
+      <button class="btn ghost sm" type="button" data-range-topic title="Sual nömrələrinə görə mövzu ver (məs: 1–25)">1–25</button>
       <button class="btn ghost danger sm" type="button" data-del-source>${icon("trash")}<span>Sil</span></button>
-    </div>`;
+    </div>
+    <form class="src-range" data-src-range hidden autocomplete="off">
+      <span class="small">Bu PDF-də suallar</span>
+      <input class="mini-input" type="number" min="1" name="from" placeholder="1" required>
+      <span>—</span>
+      <input class="mini-input" type="number" min="1" name="to" placeholder="25" required>
+      <span class="small">→</span>
+      <select class="select sm" name="topic">${topicOptions(s.subject, 0, false)}</select>
+      <button class="btn secondary sm" type="submit">Təyin et</button>
+    </form>`;
   }).join("");
 }
 
@@ -87,6 +158,7 @@ function qHtml(q) {
     q.active ? "" : `<span class="tag muted-tag">deaktiv</span>`,
     q.options.length ? "" : `<span class="tag info-tag">açıq tipli</span>`,
     q.image ? `<span class="tag muted-tag">📷 şəkil</span>` : "",
+    q.topic_id ? `<span class="tag info-tag">🗂 ${esc(TOPICS.find(t => t.id === q.topic_id)?.name || "mövzu")}</span>` : "",
   ].join("");
   let opts;
   if (q.image) {
@@ -114,6 +186,10 @@ function qHtml(q) {
   </article>`;
 }
 
+function topicField(q) {
+  return `<label class="field"><span>Mövzu</span><select class="select" name="topic_id">${topicOptions(q.subject, q.topic_id || 0, false)}</select></label>`;
+}
+
 function editImageHtml(q) {
   const radios = q.options.map((_, i) => `<label class="q-chip pick"><input type="radio" name="correct" value="${i}" ${q.correct === i ? "checked" : ""}>${L[i]}</label>`).join("");
   return `<form class="q-edit" autocomplete="off" data-image>
@@ -121,6 +197,7 @@ function editImageHtml(q) {
     ${q.options.length ? `<div class="field"><span>Düzgün cavab</span><div class="q-chips">${radios}</div></div>`
       : `<label class="field"><span>Açıq tipli sualın cavabı (məs: 1,3,5 və ya 1-c, 2-a)</span>
           <input class="mini-input" name="correct_text" value="${esc(q.correct_text || "")}"></label>`}
+    ${topicField(q)}
     <label class="toggle"><input type="checkbox" name="active" ${q.active ? "checked" : ""}><span>Testlərdə istifadə et</span></label>
     <div class="q-edit-actions">
       <button class="btn primary sm" type="submit">${icon("check")}Saxla</button>
@@ -145,6 +222,7 @@ function editHtml(q) {
     <div class="field"><span>Variantlar — düzgün olanı işarələ</span>${rows}</div>
     <label class="field"><span>Açıq tipli sualın cavabı (variantlar boşdursa)</span>
       <input class="mini-input" name="correct_text" value="${esc(q.correct_text || "")}"></label>
+    ${topicField(q)}
     <label class="toggle"><input type="checkbox" name="active" ${q.active ? "checked" : ""}><span>Testlərdə istifadə et</span></label>
     <div class="q-edit-actions">
       <button class="btn primary sm" type="submit">${icon("check")}Saxla</button>
@@ -155,7 +233,7 @@ function editHtml(q) {
 
 async function loadQuestions(reset = true) {
   if (reset) { qs.offset = 0; qs.items = []; }
-  const params = new URLSearchParams({ subject: qs.subject, q: qs.q, problems: qs.problems ? 1 : 0, offset: qs.offset });
+  const params = new URLSearchParams({ subject: qs.subject, topic: qs.topic, q: qs.q, problems: qs.problems ? 1 : 0, offset: qs.offset });
   let data;
   try { data = await api(`/api/quiz/questions?${params}`); } catch (err) { toast(err.message, "error"); return; }
   qs.items = reset ? data.items : qs.items.concat(data.items);
@@ -174,7 +252,7 @@ function findItem(id) { return qs.items.find(q => q.id === Number(id)); }
 async function saveQuestion(form, q) {
   const fd = new FormData(form);
   if (form.hasAttribute("data-image")) {
-    const body = { active: fd.get("active") === "on" };
+    const body = { active: fd.get("active") === "on", topic_id: Number(fd.get("topic_id")) || 0 };
     if (q.options.length) body.correct = fd.get("correct") === null ? null : Number(fd.get("correct"));
     else body.correct_text = fd.get("correct_text");
     return updateQuestion(q, body);
@@ -187,6 +265,7 @@ async function saveQuestion(form, q) {
   const body = {
     text: fd.get("text"), passage: fd.get("passage"), options, correct,
     correct_text: fd.get("correct_text"), active: fd.get("active") === "on",
+    topic_id: Number(fd.get("topic_id")) || 0,
   };
   return updateQuestion(q, body);
 }
@@ -214,8 +293,9 @@ function uploadResultHtml(r) {
   const parts = [
     `<div class="ur-stats"><span class="ur ok">${icon("check")}<b>${r.added}</b> sual əlavə olundu</span>`,
     r.skipped ? `<span class="ur">♻️ <b>${r.skipped}</b> təkrar buraxıldı</span>` : "",
+    r.replaced ? `<span class="ur">🔁 köhnə versiya əvəz olundu${r.carried ? ` · <b>${r.carried}</b> cavab saxlanıldı` : ""}</span>` : "",
     r.problems ? `<span class="ur bad">${icon("warn")}<b>${r.problems}</b> düzəliş lazımdır</span>` : "",
-    `<span class="ur muted">📄 ${r.pages} səhifə · ${r.found} sual tapıldı${r.ocr ? " · 📷 şəkil kimi (OCR)" : ""}${r.key_found ? ` · cavab açarı: ${r.key_found}` : ""}</span></div>`,
+    `<span class="ur muted">📄 ${r.page_range ? `${r.page_range[0]}–${r.page_range[1]}-ci səhifələr` : `${r.pages} səhifə`} · ${r.found} sual tapıldı${r.ocr ? " · 📷 şəkil kimi (OCR)" : ""}${r.key_found ? ` · cavab açarı: ${r.key_found}` : ""}</span></div>`,
   ];
   if (r.ocr && r.problems) {
     parts.push(`<p class="small">Skan PDF-də düzgün cavablar yoxdur — indi onları tez işarələ:</p>
@@ -414,6 +494,9 @@ document.addEventListener("DOMContentLoaded", () => {
     fd.append("subject", $("#upload-subject").value);
     fd.append("mode", $("#upload-mode .on").dataset.v);
     fd.append("images", $("#upload-images").checked ? "1" : "0");
+    fd.append("topic", Number($("#upload-topic").value) || "");
+    fd.append("page_start", $("#page-start").value.trim());
+    fd.append("page_end", $("#page-end").value.trim());
     const box = $("#upload-result");
     box.hidden = true;
     try {
@@ -465,6 +548,8 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   $("#sources").addEventListener("click", async e => {
+    const rng = e.target.closest("[data-range-topic]");
+    if (rng) { const f = rng.closest(".source-row").nextElementSibling; f.hidden = !f.hidden; return; }
     const btn = e.target.closest("[data-del-source]");
     if (!btn) return;
     const row = btn.closest(".source-row");
@@ -486,7 +571,77 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!b) return;
     qs.subject = b.dataset.v;
     $$("#q-subject button").forEach(x => x.classList.toggle("on", x === b));
+    fillTopicFilter();
     loadQuestions();
+  });
+  $("#q-topic").addEventListener("change", e => { qs.topic = e.target.value; loadQuestions(); });
+
+  /* mövzular */
+  $("#upload-subject").addEventListener("change", () => fillUploadTopics("0"));
+  $("#upload-topic").addEventListener("change", async e => {
+    if (e.target.value !== "new") return;
+    try {
+      const id = await newTopic($("#upload-subject").value);
+      if (id) { await loadSummary(); fillUploadTopics(String(id)); } else fillUploadTopics("0");
+    } catch (err) { toast(err.message, "error"); fillUploadTopics("0"); }
+  });
+  $("#t-subject").addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    topicSubject = b.dataset.v;
+    renderTopics();
+  });
+  $("#topic-form").addEventListener("submit", async e => {
+    e.preventDefault();
+    try {
+      await post("/api/quiz/topics", { subject: topicSubject, name: e.target.name.value.trim() });
+      e.target.reset();
+      toast("Mövzu əlavə olundu");
+      loadSummary();
+    } catch (err) { toast(err.message, "error"); }
+  });
+  $("#topic-list").addEventListener("change", async e => {
+    if (!e.target.matches("[data-rename]")) return;
+    const id = e.target.closest(".topic-row").dataset.id;
+    try { await post(`/api/quiz/topics/${id}`, { name: e.target.value.trim() }); toast("Adı dəyişdi"); loadSummary(); }
+    catch (err) { toast(err.message, "error"); }
+  });
+  $("#topic-list").addEventListener("click", async e => {
+    const row = e.target.closest(".topic-row");
+    if (!row) return;
+    if (e.target.closest("[data-show]")) {
+      qs.subject = topicSubject; qs.topic = row.dataset.id; qs.problems = false; $("#q-problems").checked = false;
+      $$("#q-subject button").forEach(x => x.classList.toggle("on", x.dataset.v === qs.subject));
+      fillTopicFilter();
+      $("#q-topic").value = qs.topic;
+      loadQuestions();
+      $("#questions-card").scrollIntoView({ behavior: "smooth" });
+    } else if (e.target.closest("[data-del-topic]")) {
+      const ok = await confirmDialog({ title: "Mövzunu silmək?", text: "Suallar silinmir — sadəcə mövzusuz qalır.", ok: "Sil", iconName: "trash" });
+      if (!ok) return;
+      try { await api(`/api/quiz/topics/${row.dataset.id}/delete`, { method: "POST" }); toast("Mövzu silindi"); loadSummary(); loadQuestions(); }
+      catch (err) { toast(err.message, "error"); }
+    }
+  });
+  const assign = body => api("/api/quiz/assign-topic", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  $("#sources").addEventListener("change", async e => {
+    if (!e.target.matches("[data-src-topic]")) return;
+    const id = Number(e.target.closest(".source-row").dataset.id);
+    try { const r = await assign({ source_id: id, topic_id: Number(e.target.value) }); toast(`${r.updated} suala mövzu verildi`); loadSummary(); loadQuestions(); }
+    catch (err) { toast(err.message, "error"); }
+  });
+  $("#sources").addEventListener("submit", async e => {
+    if (!e.target.matches("[data-src-range]")) return;
+    e.preventDefault();
+    const id = Number(e.target.previousElementSibling.dataset.id);
+    const f = e.target;
+    try {
+      const r = await assign({ source_id: id, topic_id: Number(f.topic.value), num_from: f.from.value, num_to: f.to.value });
+      toast(`${r.updated} sual (${f.from.value}–${f.to.value}) mövzuya verildi`);
+      loadSummary(); loadQuestions();
+    } catch (err) { toast(err.message, "error"); }
   });
   $("#q-problems").addEventListener("change", e => { qs.problems = e.target.checked; loadQuestions(); });
   let timer;
@@ -504,7 +659,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (e.target.closest("[data-edit]")) {
       item.classList.add("editing");
       item.innerHTML = editHtml(q);
-      item.querySelector("textarea").focus();
+      item.querySelector("textarea")?.focus();
     } else if (e.target.closest("[data-cancel]")) {
       item.outerHTML = qHtml(q);
     } else if (e.target.closest("[data-del]")) {

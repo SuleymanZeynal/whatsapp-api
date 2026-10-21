@@ -209,16 +209,23 @@ hazır test verir.
 - **📝 Tam magistr testi** — əsl imtahan kimi: Məntiq 50 + İnformatika 25 + İngilis dili 25 sual, 180 dəqiqə
   (DİM-in 2021 formatı; say və vaxt paneldə dəyişilir). Cavablar sonda, sualı keçib geri qayıtmaq,
   cavabı dəyişmək olar; vaxt bitəndə test özü bitir.
-- **📚 Fənn üzrə test** — 10/20/30/50 sual; **🎯 məşq** (hər cavabdan sonra düz/səhv və düzgün cavab)
+- **📚 Fənn üzrə test** — fənnin mövzuları varsa, əvvəlcə mövzu seçilir (və ya «Bütün mövzular»);
+  10/20/30/50 sual; **🎯 məşq** (hər cavabdan sonra düz/səhv və düzgün cavab)
   və ya **⏱ imtahan** rejimi.
 - **🔁 Səhvlərim** — səhv cavab verdiyin suallar yenidən; düz cavab verəndə siyahıdan çıxır.
 - **📊 Nəticələrim** — test sayı, orta və ən yaxşı nəticə, fənlər üzrə faiz.
-- Nəticədə fənlər üzrə bal, **🔍 Səhvlərə bax** — hər səhv sualın düzgün cavabı.
+- Nəticədə fənlər üzrə bal, **🔍 Səhvlərə bax** — **PDF** gəlir: hər səhv/boş sual kitabdakı kimi
+  (şəkil və ya mətn + variantlar), **qırmızı** — sənin cavabın, **yaşıl** — düzgün cavab. PDF-in altındakı
+  **👁 Telegram-da bir-bir bax** düyməsi səhvləri eyni mesajda ◀️ ▶️ ilə tək-tək göstərir.
 - Variantların yeri hər dəfə qarışdırılır («A və B», «hamısı» kimi variantlar varsa — qarışdırılmır).
 - Bot istifadəçiyə əvvəlcə görmədiyi sualları verir.
 
 **Sual bankı (admin):**
-1. Panel → **Testlər** → PDF-i seç, fənni seç → **Yüklə və sualları çıxar**.
+1. Panel → **Testlər** → PDF-i seç, fənni (istəsən mövzunu) seç → **Yüklə və sualları çıxar**.
+   - **Səhifələr**: kitabda testlər yalnız bir hissədədirsə (məs: 200 səhifədən 120–150), aralığı yaz —
+     qalan səhifələr (izahlar və s.) oxunmur. Bota göndərəndə PDF-in altına `120-150` yaz.
+   - Eyni PDF (eyni səhifə aralığı) yenidən yüklənsə, köhnəsi əvəz olunur — **işarələdiyin cavablar və
+     mövzular saxlanılır** (sual nömrəsinə görə köçürülür).
    Və ya: paneldə **Adminlər** sahəsinə öz Telegram ID-ni yaz (bota `/id` yazanda görünür) və PDF-i
    birbaşa bota göndər.
 2. Düzgün cavab PDF-də necə yazılıb (skan PDF-lərdə cavab yoxdur — 3-cü addıma bax):
@@ -231,7 +238,14 @@ hazır test verir.
 Tanınan format: suallar `12.` / `12)` ilə, variantlar `A)` / `A.` / `a)` ilə başlayır (ayrı sətirlərdə və ya
 bir sətirdə). Variantsız, amma `Cavab: 42` olan sual — açıq tipli sual (istifadəçi cavabı yazır).
 İngilis dilində «Read the text and answer questions 5-8» mətni həmin suallara əlavə olunur.
-Eyni sual ikinci dəfə yüklənsə təkrar sayılıb buraxılır.
+Eyni sual başqa PDF-də ikinci dəfə gəlsə təkrar sayılıb buraxılır.
+
+**🗂 Mövzular (kateqoriyalar):** Panel → Testlər → **Mövzular** — hər fənnə mövzu əlavə et
+(məs: Məntiq → «Ədədi ardıcıllıqlar», «Cədvəllər»). Suallara mövzu vermək:
+- PDF yükləyəndə mövzunu seç (səhifə aralığı ilə birlikdə rahatdır: 120–135 → bir mövzu, 136–150 → digəri);
+- «Yüklənmiş PDF-lər»də bütöv PDF-ə və ya sual nömrələrinə görə (məs: 1–25 → «Cədvəllər»);
+- sualı redaktə edəndə tək-tək.
+İstifadəçi botda fənni seçəndə mövzunu da seçə bilir.
 
 #### 📷 Skan edilmiş (şəkil) PDF-lər — məs: kitabdan çıxarılmış səhifələr
 Belə PDF-lərdə mətn yoxdur, məntiq suallarında isə simvollar, kəsrlər, cədvəllər var. Bot onları
@@ -313,9 +327,24 @@ Brauzerdə aç: **http://localhost:8080** (serverdə: `http://SERVER_IP:8080`)
     Sənin göndərdiklərin **ADMİN** nişanı ilə görünür, siyahıda "Siz:" yazılır.
     Söhbət hər 3 saniyədə özü yenilənir — istifadəçinin cavabı dərhal görünür.
   - İstifadəçi botu bloklayıbsa və ya botu heç başlatmayıbsa, panel bunu aydın yazır
+- 👥 **İstifadəçilər** səhifəsi: hər botun istifadəçi siyahısı
+  - ilk dəfə nə vaxt başladıb, neçə dəfə yenidən `/start` yazıb, son nə vaxt istifadə edib, neçə mesaj
+    yazıb / düymə basıb, dili, Telegram Premium
+  - **botu bloklayanlar** (Telegram bunu bota özü xəbər verir) və nə vaxt bloklayıb; bloku açıb qayıdanlar;
+    hesabı silinənlər; 30+ gündür yazmayanlar
+  - axtarış, botlar və status üzrə filtr, sıralama, **Excel (CSV)** yükləmə
+  - istifadəçiyə klik → bütün botlardakı qeydləri və tarixçəsi (başlatdı → blokladı → qayıtdı ...)
+  - köhnə istifadəçilər mesaj tarixçəsindən avtomatik doldurulur; bloklama tarixçəsi bu yenilikdən sonra yazılır
+- 🏆 **Test nəticələri** səhifəsi (quiz bot):
+  - bütün bitmiş testlər: kim, hansı test (fənn / mövzu / tam test), imtahan və ya məşq, nəticə %, düz/səhv/boş, vaxt
+  - **Bax** — testin hər sualı: istifadəçinin cavabı (qırmızı) və düzgün cavab (yaşıl); **Səhvlər PDF** yükləmə
+  - **İstifadəçilər** — test sayı, orta və ən yaxşı nəticə, tam testdə ən yaxşı nəticə, cavab dəqiqliyi
+  - **Çətin suallar** — ən az düz cavab verilən suallar (faiz çox aşağıdırsa, bəlkə cavab səhv işarələnib)
+  - fənlər üzrə düzgün cavab faizi
 - 📣 **Toplu mesaj** səhifəsi: seçdiyin botların bütün istifadəçilərinə mesaj göndər
   - botları seç (hər birinin istifadəçi sayı görünür), «son 7/30/90 gündə aktiv olanlar» filtri
-  - **Hər adama yalnız bir dəfə** — eyni adam bir neçə botdan istifadə edirsə, mesajı ən son yazdığı botdan alır
+  - eyni adam bir neçə botdan istifadə edirsə, mesajı **hər botdan** alır (5 botun hamısındadırsa — 5 mesaj).
+    **Hər adama yalnız bir dəfə** yandırılsa — yalnız ən son yazdığı botdan bir dəfə alır
   - mətn (`{ad}` — istifadəçinin adı ilə əvəz olunur), şəkil / video / fayl (50 MB-a qədər), link düyməsi,
     istəyə görə HTML formatlama (`<b>`, `<i>`, `<a href>`); sağda Telegram-dakı kimi önizləmə
   - göndəriş fonda gedir (Telegram limitinə uyğun ~25 mesaj/san), irəliləyiş, **Dayandır** düyməsi

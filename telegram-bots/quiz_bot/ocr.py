@@ -126,13 +126,15 @@ def _lang(languages) -> str:
 # ---------------------------------------------------------------------------
 # Səhifə: sütunlar və sətirlər
 # ---------------------------------------------------------------------------
-def render_pages(data: bytes):
+def render_pages(data: bytes, page_range=None):
+    """(səhifə indeksi, oxunacaq səhifə sayı, şəkil). page_range: (ilk, son), 1-dən sayılır."""
     import pypdfium2 as pdfium
 
     pdf = pdfium.PdfDocument(data)
     try:
-        for i in range(len(pdf)):
-            yield i, len(pdf), pdf[i].render(scale=SCALE).to_pil().convert("L")
+        first, last = page_range or (1, len(pdf))
+        for i in range(first - 1, min(last, len(pdf))):
+            yield i, min(last, len(pdf)) - first + 1, pdf[i].render(scale=SCALE).to_pil().convert("L")
     finally:
         pdf.close()
 
@@ -220,9 +222,11 @@ def segment(lines, column_boxes):
     current = None
     state = {"instruction": None, "last_num": 0, "section_start": 0, "section_has_options": False}
 
-    def close():
+    def close(next_line=None):
         nonlocal current
         if current:
+            if next_line is not None:  # növbəti sətir — şəkil aşağı uzadılanda bundan keçməsin
+                current["limit"] = (next_line.page, next_line.col, next_line.y)
             questions.append(current)
             state["section_has_options"] |= bool(current["options"])
         current = None
@@ -252,23 +256,39 @@ def segment(lines, column_boxes):
     for ln in lines:
         by_column.setdefault((ln.page, ln.col), []).append(ln)
 
+    def typical_gap(q) -> float:
+        """Sualın öz sətirləri arasındakı adi boşluq (median)."""
+        gaps = sorted(b.y - a.bottom for a, b in zip(q["lines"], q["lines"][1:]) if b.y >= a.bottom)
+        return gaps[len(gaps) // 2] if gaps else 0
+
     for key in sorted(by_column):
         col_lines = by_column[key]
         xs = sorted(ln.x for ln in col_lines if ln.is_option)
         margin = xs[len(xs) // 10] if xs else min(ln.x for ln in col_lines)
         close()  # sual sütun sonunda bağlanır; davamı varsa aşağıda yenidən açılır
         pending = []
+        started_here = False
+        prev_bottom = None
         for ln in col_lines:
-            num = ln.number() if ln.x <= margin + 40 and not ln.is_option else None
+            above, prev_bottom = prev_bottom, ln.bottom  # yuxarıdakı sətrin altı — şəkli yuxarı uzatmaq üçün sərhəd
+            raw = ln.number() if not ln.is_option else None
+            between = current is None or _max_letter(current["options"]) >= 4  # suallar arasıdır
+            expected = (current["num"] if current else state["last_num"]) + 1
+            # Nömrə adətən sol kənardadır; girintili nömrə (məs: "      35.") yalnız ardıcıllığa uyğundursa
+            num = raw if raw is not None and (ln.x <= margin + 40 or (between and raw == expected)) else None
             if current is not None:
                 if ln.is_option:
                     current["options"].append(ln)
                     current["lines"].append(ln)
                     continue
                 prev = current["lines"][-1]
-                tight = ln.y - prev.bottom < 0.6 * max(1, ln.bottom - ln.y)  # arada boş sətir yoxdur
-                if current["options"] and num is None and (_max_letter(current["options"]) < 4 or tight):
-                    current["lines"].append(ln)  # uzun variantın ikinci sətri
+                h = max(1, ln.bottom - ln.y)
+                gap = ln.y - prev.bottom
+                # Variantların davamı: uzun variantın ikinci sətri və ya çoxsətirli variant (hərf cədvəli)
+                close_by = gap <= max(0.6 * h, 1.6 * typical_gap(current)) or (
+                    ln.x > margin + 30 and gap <= 1.5 * h)  # girintili sətir (cədvəlin növbəti sətri)
+                if current["options"] and num is None and (_max_letter(current["options"]) < 4 or close_by):
+                    current["lines"].append(ln)
                     current["options"].append(ln)
                     continue
                 if num == 1 and not current["options"] and not state["section_has_options"]:
@@ -276,12 +296,27 @@ def segment(lines, column_boxes):
                     del questions[state["section_start"]:]
                     current = None
                 elif current["options"] or (num is not None and num == current["num"] + 1):
-                    close()  # variantlar bitdi və ya variantsız sualdan sonra növbəti nömrə
+                    close(ln)  # variantlar bitdi və ya variantsız sualdan sonra növbəti nömrə
                 else:
                     current["lines"].append(ln)
                     continue
             if num is not None:
+                # Nömrə sətrinə yapışıq (üst-üstə düşən) sətirlər — kəsrin surəti, üst indeks: sualın özüdür
+                glued = []
+                while pending and len(glued) < 3 and pending[-1].bottom >= (glued[0].y if glued else ln.y) - 4:
+                    glued.insert(0, pending.pop())
+                body = [p for p in pending if p.bottom - p.y >= 14]  # başlıqdakı loqo qırıntıları deyil
+                if body and not started_here and questions and not questions[-1]["options"] \
+                        and continues(questions[-1], key):
+                    # Əvvəlki sütundakı sualın variantları bu sütunun başındadır, amma OCR onları
+                    # variant kimi tanımadı — yenə də həmin suala aiddir
+                    questions[-1]["lines"] += body
+                    pending = []
                 start(ln, pending)
+                current["lines"] += glued
+                first = col_lines.index(glued[0] if glued else ln)
+                current["above"] = (ln.page, ln.col, col_lines[first - 1].bottom if first else None)
+                started_here = True
                 pending = []
             elif ln.is_option:
                 if questions and not pending and continues(questions[-1], key) or (
@@ -295,6 +330,7 @@ def segment(lines, column_boxes):
                     while len(body) > 1 and (_TITLE.match(body[0].text) or body[1].y - body[0].bottom > 90):
                         body = body[1:]
                     start(body[0], pending[: pending.index(body[0])])
+                    started_here = True
                     current["lines"] += body[1:] + [ln]
                     current["options"].append(ln)
                 pending = []
@@ -330,7 +366,13 @@ def _build(q) -> ImageQuestion:
     else:
         iq.option_count = 0  # açıq tipli sual (məs: "1, 3, 5" və ya "1-c, 2-b")
     ordered = sorted(parts.items())
-    iq.parts = [(page, col, y0, y1, i < len(ordered) - 1, i > 0) for i, ((page, col), (y0, y1)) in enumerate(ordered)]
+    limit, above = q.get("limit"), q.get("above")
+    iq.parts = []
+    for i, ((page, col), (y0, y1)) in enumerate(ordered):
+        last = i == len(ordered) - 1
+        lim = limit[2] if last and limit and (limit[0], limit[1]) == (page, col) else None
+        up = above[2] if i == 0 and above and above[2] is not None and (above[0], above[1]) == (page, col) else None
+        iq.parts.append((page, col, y0, y1, not last, i > 0, lim, up))
     return iq
 
 
@@ -367,10 +409,17 @@ def crop_question(pages, q: ImageQuestion, column_boxes: dict, bounds: dict) -> 
     from PIL import Image
 
     crops = []
-    for page, col, y0, y1, to_bottom, from_top in q.parts:
+    for page, col, y0, y1, to_bottom, from_top, limit, up in q.parts:
         img = pages[page]
         x0, x1 = column_boxes[page][col]
         top, bottom = bounds[page]
+        if not from_top:
+            # Sətrin üstündə qalan hissə (məs: kəsrin surəti "(s+2b)" OCR sətrindən yuxarıdadır)
+            y0 = _extend_ink_up(img, x0, x1, y0, (up + 8) if up is not None else top)
+        if not to_bottom:
+            # Cədvəl/şəkil variantlarının OCR-un "görmədiyi" hissəsi (məs: cədvəlin 2-ci sətri) kəsilməsin:
+            # mürəkkəb fasiləsiz davam edirsə, növbəti sətrə qədər aşağı uzat
+            y1 = _extend_ink(img, x0, x1, y1, (limit - 12) if limit else bottom)
         y0, y1 = y0 - 14, y1 + 16
         if to_bottom:  # sual növbəti sütunda davam edir — şəkil/diaqram kəsilməsin, amma altbilgi xəttinə qədər
             y1 = _rule_after(img, x0, x1, y1 - 16, bottom) - 6
@@ -439,6 +488,42 @@ def _drop_margins(img, x0, x1, y0, y1, cut_bottom: bool, cut_top: bool, zone: fl
     return y0, y1
 
 
+def _extend_ink(img, x0, x1, y_from, y_limit, max_gap: int = 26) -> int:
+    """y_from-dan aşağı: aralarında max_gap-dan böyük boşluq olmayan mürəkkəb sətirlərinin sonu."""
+    import numpy as np
+
+    if y_limit - y_from < 4:
+        return y_from
+    ink = (np.asarray(img.crop((x0 + 8, y_from, x1 - 8, y_limit))) < 180).any(axis=1)
+    last, blank = 0, 0
+    for i, has in enumerate(ink):
+        if has:
+            last, blank = i, 0
+        else:
+            blank += 1
+            if blank > max_gap:
+                break
+    return y_from + last
+
+
+def _extend_ink_up(img, x0, x1, y_from, y_limit, max_gap: int = 14) -> int:
+    """y_from-dan yuxarı: fasiləsiz (max_gap-dan böyük boşluq olmayan) mürəkkəbin ən üst sətri."""
+    import numpy as np
+
+    if y_from - y_limit < 4:
+        return y_from
+    ink = (np.asarray(img.crop((x0 + 8, y_limit, x1 - 8, y_from))) < 180).any(axis=1)[::-1]
+    first, blank = 0, 0
+    for i, has in enumerate(ink):
+        if has:
+            first, blank = i, 0
+        else:
+            blank += 1
+            if blank > max_gap:
+                break
+    return y_from - first
+
+
 def _rule_after(img, x0, x1, y_from, y_limit) -> int:
     rows = _long_rows(img, x0, x1, y_from, y_limit)
     return rows[0] if rows else y_limit
@@ -475,9 +560,10 @@ def _trim(img, pad: int = 14):
 # ---------------------------------------------------------------------------
 # Əsas funksiya
 # ---------------------------------------------------------------------------
-def extract(data: bytes, tesseract: str = None, progress=None):
+def extract(data: bytes, tesseract: str = None, progress=None, page_range=None):
     """
     Skan PDF -> [ImageQuestion]. progress(page, pages) — irəliləyiş üçün (istəyə bağlı).
+    page_range: (ilk, son) — yalnız bu səhifələr (1-dən sayılır).
     """
     import pytesseract
 
@@ -485,17 +571,20 @@ def extract(data: bytes, tesseract: str = None, progress=None):
     if not info["ok"]:
         raise RuntimeError(f"OCR hazır deyil: {info['error'] or 'dil faylı yoxdur'}")
     pytesseract.pytesseract.tesseract_cmd = info["cmd"]
+    # Tesseract çox axınlı (OpenMP) işləyəndə, kompüter başqa işlə məşğuldursa bir sütun dəqiqələrlə
+    # oxuna bilir. Bir axın — sabit və proqnozlaşdırıla bilən sürət.
+    os.environ.setdefault("OMP_THREAD_LIMIT", "1")
     lang = _lang(info["languages"])
 
     pages, boxes, bounds_by_page, lines = PageStore(), {}, {}, []
-    for page_no, total, img in render_pages(data):
+    for done, (page_no, total, img) in enumerate(render_pages(data, page_range), 1):
         columns, bounds = layout(img)
         pages[page_no] = img
         boxes[page_no] = columns
         bounds_by_page[page_no] = bounds
         lines += ocr_lines(img, page_no, columns, bounds, lang)
         if progress:
-            progress(page_no + 1, total)
+            progress(done, total)
     questions = segment(lines, boxes)
     for q in questions:
         q.image = crop_question(pages, q, boxes, bounds_by_page)

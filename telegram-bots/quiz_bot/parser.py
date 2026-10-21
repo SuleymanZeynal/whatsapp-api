@@ -83,6 +83,7 @@ class ParseResult:
     key_found: int = 0
     warnings: list = field(default_factory=list)
     ocr: bool = False
+    page_range: tuple = None  # (ilk, son) — 1-dən sayılır; None = bütün PDF
 
     @property
     def scanned(self) -> bool:
@@ -92,18 +93,51 @@ class ParseResult:
 # ---------------------------------------------------------------------------
 # Mətnin çıxarılması və təmizlənməsi
 # ---------------------------------------------------------------------------
-def extract_text(data: bytes):
-    """PDF-in mətni və səhifə sayı."""
+def page_count(data: bytes) -> int:
+    from pypdf import PdfReader
+
+    return len(PdfReader(io.BytesIO(data)).pages)
+
+
+def parse_page_range(spec, total: int):
+    """
+    "120-150", "120–150", "120", "120-" (sona qədər), "-30" (əvvəldən) -> (120, 150).
+    Boş -> None (bütün PDF). Səhv olarsa ValueError (mesaj istifadəçi üçündür).
+    """
+    spec = (spec or "").strip().replace("–", "-").replace("—", "-").replace(" ", "")
+    if not spec:
+        return None
+    m = re.fullmatch(r"(\d*)-?(\d*)", spec)
+    if not m or not (m.group(1) or m.group(2)):
+        raise ValueError("Səhifə aralığını belə yaz: 120-150")
+    first = int(m.group(1)) if m.group(1) else 1
+    last = int(m.group(2)) if m.group(2) else (first if "-" not in spec else total)
+    if first > total:
+        raise ValueError(f"PDF-də cəmi {total} səhifə var — {first}-ci səhifə yoxdur.")
+    if first < 1 or last < first:
+        raise ValueError(f"Səhifə aralığı səhvdir: {first}-{last}")
+    last = min(last, total)
+    if (first, last) == (1, total):
+        return None
+    return first, last
+
+
+def _indices(page_range, total: int) -> range:
+    return range(page_range[0] - 1, page_range[1]) if page_range else range(total)
+
+
+def extract_text(data: bytes, page_range=None):
+    """PDF-in (və ya səhifə aralığının) mətni və oxunan səhifə sayı."""
     from pypdf import PdfReader
 
     reader = PdfReader(io.BytesIO(data))
     pages = []
-    for page in reader.pages:
+    for i in _indices(page_range, len(reader.pages)):
         try:
-            pages.append(page.extract_text() or "")
+            pages.append(reader.pages[i].extract_text() or "")
         except Exception:  # noqa: BLE001 — zədəli səhifə qalanlara mane olmasın
             pages.append("")
-    return "\n".join(pages), len(reader.pages)
+    return "\n".join(pages), len(pages)
 
 
 _LIGATURES = str.maketrans({"ﬀ": "ff", "ﬁ": "fi", "ﬂ": "fl", "ﬃ": "ffi", "ﬄ": "ffl", "ﬅ": "st", "ﬆ": "st"})
@@ -322,12 +356,19 @@ def parse_text(text: str, first_is_correct: bool = False) -> ParseResult:
 
 
 def parse_pdf(data: bytes, first_is_correct: bool = False, ocr_mode: str = "auto",
-              tesseract: str = None, progress=None) -> ParseResult:
+              tesseract: str = None, progress=None, page_range=None) -> ParseResult:
     """
     ocr_mode: "auto" — mətn yoxdursa (skan PDF) OCR ilə şəkil-suallar; "force" — həmişə şəkil;
     "off" — yalnız mətn.
+    page_range: (ilk, son) — yalnız bu səhifələr oxunur (1-dən sayılır, son daxil).
     """
-    text, pages = extract_text(data)
+    result = _parse_pdf(data, first_is_correct, ocr_mode, tesseract, progress, page_range)
+    result.page_range = page_range
+    return result
+
+
+def _parse_pdf(data, first_is_correct, ocr_mode, tesseract, progress, page_range) -> ParseResult:
+    text, pages = extract_text(data, page_range)
     scanned = len(text.strip()) < 40 * max(pages, 1)
     if ocr_mode == "force" or (ocr_mode == "auto" and scanned):
         from quiz_bot import ocr
@@ -340,7 +381,7 @@ def parse_pdf(data: bytes, first_is_correct: bool = False, ocr_mode: str = "auto
                 f" ({info['error']}). Panel → Testlər → OCR bölməsində necə quraşdırılacağı yazılıb."
             )
             return result
-        found, pages = ocr.extract(data, tesseract, progress)
+        found, pages = ocr.extract(data, tesseract, progress, page_range)
         result = ParseResult(questions=[], pages=pages, chars=len(text.strip()), ocr=True)
         for iq in found:
             q = Question(num=iq.num, text=iq.text, options=iq.options, image=iq.image, instruction=iq.instruction)

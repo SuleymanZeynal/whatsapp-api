@@ -57,7 +57,7 @@ from shared.db import (
     set_config,
     unblock_user,
 )
-from shared import instagram
+from shared import instagram, members
 from shared.ffmpeg import ffmpeg_location, resolve
 from shared.utils import clean_error
 from shared.ytdlp import js_runtimes
@@ -339,6 +339,73 @@ def errors():
     return render_template("errors.html", active="errors")
 
 
+@app.route("/users")
+@login_required
+def users_page():
+    return render_template("users.html", active="users", bots=BOTS)
+
+
+def _ago(days: int) -> str:
+    return (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec="milliseconds")
+
+
+def _users_query(limit: int):
+    bot = request.args.get("bot") or None
+    return members.query(
+        bot if bot in BOT_KEYS else None,
+        request.args.get("status") or None,
+        (request.args.get("q") or "").strip(),
+        request.args.get("sort") or "last",
+        offset=max(0, request.args.get("offset", 0, type=int) or 0),
+        limit=limit,
+        panel_blocked=frozenset(blocked_ids()),
+        days_ago=_ago(30),
+    )
+
+
+@app.route("/api/users")
+@login_required
+def api_users():
+    bot = request.args.get("bot") or None
+    data = _users_query(min(200, request.args.get("limit", 100, type=int) or 100))
+    data["summary"] = members.summary(bot if bot in BOT_KEYS else None, _ago(7), _ago(30))
+    data["summary"]["panel_blocked"] = len(blocked_ids())
+    return jsonify(data)
+
+
+@app.route("/api/users/<int:user_id>")
+@login_required
+def api_user_detail(user_id):
+    data = members.detail(user_id)
+    data["panel_blocked"] = user_id in blocked_ids()
+    if any(r["bot"] == "quiz_bot" for r in data["bots"]):
+        data["quiz"] = _quiz().user_sessions_summary(user_id)
+    return jsonify(data)
+
+
+@app.route("/api/users.csv")
+@login_required
+def api_users_csv():
+    import csv
+    import io
+
+    labels = {b["key"]: b["label"] for b in BOTS}
+    status = {"active": "aktiv", "blocked": "botu bloklayıb", "deleted": "hesab silinib"}
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["ID", "Ad", "Soyad", "Username", "Bot", "Status", "Status vaxtı", "İlk başlama",
+                     "Son istifadə", "/start sayı", "Mesaj", "Düymə", "Blok sayı", "Dil", "Premium"])
+    for u in _users_query(100000)["items"]:
+        writer.writerow([u["user_id"], u["first_name"] or "", u["last_name"] or "",
+                         f"@{u['username']}" if u["username"] else "", labels.get(u["bot"], u["bot"]),
+                         status.get(u["status"], u["status"]), (u["status_ts"] or "")[:19].replace("T", " "),
+                         (u["first_seen"] or "")[:19].replace("T", " "), (u["last_seen"] or "")[:19].replace("T", " "),
+                         u["starts"], u["messages"], u["actions"], u["blocks"], u["language"] or "",
+                         "bəli" if u["is_premium"] else ""])
+    return Response("\ufeff" + buf.getvalue(), mimetype="text/csv",  # BOM — Excel Azərbaycan hərflərini düz açsın
+                    headers={"Content-Disposition": "attachment; filename=istifadeciler.csv"})
+
+
 @app.route("/broadcast")
 @login_required
 def broadcast_page():
@@ -349,6 +416,12 @@ def broadcast_page():
 @login_required
 def quiz():
     return render_template("quiz.html", active="quiz")
+
+
+@app.route("/quiz/results")
+@login_required
+def quiz_results_page():
+    return render_template("quiz_results.html", active="results")
 
 
 @app.route("/settings")
@@ -716,6 +789,9 @@ def api_chat_send(bot, chat_id):
 
     if not result.get("ok"):
         desc = str(result.get("description", ""))
+        status = members.status_from_error(desc)
+        if status:
+            members.set_status(bot, chat_id, status)
         friendly = next((msg for key, msg in _TG_ERRORS.items() if key in desc.lower()), None)
         return jsonify({"ok": False, "error": friendly or f"Telegram: {desc}"}), 400
 
@@ -936,7 +1012,161 @@ def api_quiz_summary():
         "admins": sorted(store.admins()),
         "stats": store.panel_stats(),
         "sources": store.sources(),
+        "topics": store.topics(),
     })
+
+
+# ---- Test nəticələri ----
+def _quiz_logic():
+    from quiz_bot import bot as quiz_bot_logic  # is_correct, səhvlərin icmalı — botla eyni qaydalar
+
+    _quiz()
+    return quiz_bot_logic
+
+
+def _with_names(items):
+    found = members.names("quiz_bot", [i["user_id"] for i in items])
+    for it in items:
+        it["user"] = found.get(it["user_id"]) or {}
+    return items
+
+
+@app.route("/api/quiz/results")
+@login_required
+def api_quiz_results():
+    store = _quiz()
+    q = (request.args.get("q") or "").strip()
+    user_ids = None
+    if request.args.get("user", type=int):
+        user_ids = [request.args.get("user", type=int)]
+    elif q:
+        user_ids = members.search_ids("quiz_bot", q)
+    total, items = store.results(request.args.get("subject") or None, None, request.args.get("mode") or None,
+                                 user_ids, offset=max(0, request.args.get("offset", 0, type=int) or 0),
+                                 limit=min(100, request.args.get("limit", 50, type=int) or 50))
+    topics = {t["id"]: t["name"] for t in store.topics()}
+    for it in items:
+        it["topic"] = topics.get(it["topic_id"])
+    return jsonify({"total": total, "items": _with_names(items), "summary": store.results_summary(),
+                    "subjects": store.subjects()})
+
+
+@app.route("/api/quiz/results/<int:sid>")
+@login_required
+def api_quiz_result_detail(sid):
+    store = _quiz()
+    logic = _quiz_logic()
+    session = store.get_session(sid)
+    if not session or not session["finished"]:
+        return jsonify({"ok": False, "error": "Test tapılmadı."}), 404
+    qmap = store.questions_by_ids(session["qids"])
+    subjects = {s["key"]: s for s in store.subjects()}
+    rows = []
+    for pos, (qid, ans) in enumerate(zip(session["qids"], session["answers"])):
+        q = qmap.get(qid)
+        if not q:
+            rows.append({"num": pos + 1, "deleted": True})
+            continue
+        order = session["orders"][pos] if pos < len(session["orders"]) else list(range(len(q["options"])))
+        row = {"num": pos + 1, "id": qid, "subject": subjects.get(q["subject"], {}).get("name", q["subject"]),
+               "image": bool(q.get("image")), "text": q["text"], "pdf_num": q["num"],
+               "status": "blank" if ans is None else ("correct" if logic.is_correct(q, ans) else "wrong")}
+        if q["options"]:
+            row["options"] = [] if q.get("image") else [
+                {"letter": logic.shown_letter(session, pos, o), "text": q["options"][o],
+                 "right": o == q["correct"], "mine": o == ans} for o in order]
+            row["mine"] = logic.shown_letter(session, pos, ans) if ans is not None else None
+            row["right"] = logic.shown_letter(session, pos, q["correct"]) if q["correct"] is not None else "—"
+        else:
+            row["mine"] = None if ans is None else str(ans)
+            row["right"] = q["correct_text"] or "—"
+        rows.append(row)
+    info = _with_names([{k: session[k] for k in ("id", "user_id", "mode", "kind", "subject", "started", "finished",
+                                                  "total", "correct")}])[0]
+    info["title"] = logic.review_title(session)
+    return jsonify({"ok": True, "session": info, "questions": rows})
+
+
+@app.route("/api/quiz/results/<int:sid>/review.pdf")
+@login_required
+def api_quiz_result_pdf(sid):
+    store = _quiz()
+    logic = _quiz_logic()
+    session = store.get_session(sid)
+    if not session or not session["finished"]:
+        return jsonify({"ok": False, "error": "Test tapılmadı."}), 404
+    from quiz_bot import review
+
+    items = logic.review_items(session)
+    if not items:
+        return jsonify({"ok": False, "error": "Bu testdə səhv yoxdur."}), 404
+    name = members.names("quiz_bot", [session["user_id"]]).get(session["user_id"], {})
+    who = " ".join(filter(None, [name.get("first_name"), name.get("last_name")])) or f"ID {session['user_id']}"
+    when = datetime.fromtimestamp(session["finished"]).strftime("%d.%m.%Y %H:%M")
+    data = review.pdf(items, f"Səhvlər: {logic.review_title(session)}",
+                      f"{who} · {when} · nəticə: {session['correct'] or 0}/{session['total']}")
+    return Response(data, mimetype="application/pdf",
+                    headers={"Content-Disposition": f"inline; filename=sehvler_{sid}.pdf"})
+
+
+@app.route("/api/quiz/leaderboard")
+@login_required
+def api_quiz_leaderboard():
+    return jsonify({"items": _with_names(_quiz().leaderboard(200))})
+
+
+@app.route("/api/quiz/hardest")
+@login_required
+def api_quiz_hardest():
+    items = _quiz().hardest(request.args.get("subject") or None, max(1, request.args.get("min", 3, type=int) or 3))
+    return jsonify({"items": items})
+
+
+# ---- Mövzular (kateqoriyalar) ----
+@app.route("/api/quiz/topics", methods=["POST"])
+@login_required
+def api_quiz_topic_add():
+    store = _quiz()
+    name = (request.form.get("name") or "").strip()
+    subj = store.subject(request.form.get("subject", ""))
+    if not subj:
+        return jsonify({"ok": False, "error": "Fənni seç."}), 400
+    if not 1 <= len(name) <= 60:
+        return jsonify({"ok": False, "error": "Mövzunun adı 1–60 simvol olmalıdır."}), 400
+    return jsonify({"ok": True, "id": store.add_topic(subj["key"], name)})
+
+
+@app.route("/api/quiz/topics/<int:topic_id>", methods=["POST"])
+@login_required
+def api_quiz_topic_rename(topic_id):
+    name = (request.form.get("name") or "").strip()
+    if not 1 <= len(name) <= 60:
+        return jsonify({"ok": False, "error": "Mövzunun adı 1–60 simvol olmalıdır."}), 400
+    _quiz().rename_topic(topic_id, name)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/quiz/topics/<int:topic_id>/delete", methods=["POST"])
+@login_required
+def api_quiz_topic_delete(topic_id):
+    return jsonify({"ok": True, "freed": _quiz().delete_topic(topic_id)})
+
+
+@app.route("/api/quiz/assign-topic", methods=["POST"])
+@login_required
+def api_quiz_assign_topic():
+    """Suallara mövzu: ids=[...] və ya source_id (+ istəyə görə num_from/num_to — PDF-də sual nömrələri)."""
+    store = _quiz()
+    body = request.get_json(silent=True) or {}
+    topic_id = int(body.get("topic_id") or 0) or None
+    if topic_id and not store.topic(topic_id):
+        return jsonify({"ok": False, "error": "Mövzu tapılmadı."}), 404
+    num = lambda k: int(body[k]) if str(body.get(k) or "").strip().isdigit() else None  # noqa: E731
+    if body.get("ids") is None and body.get("source_id") is None:
+        return jsonify({"ok": False, "error": "Hansı suallar?"}), 400
+    n = store.set_topic(topic_id, ids=body.get("ids"), source_id=body.get("source_id"),
+                        num_from=num("num_from"), num_to=num("num_to"))
+    return jsonify({"ok": True, "updated": n})
 
 
 @app.route("/api/quiz/settings", methods=["POST"])
@@ -975,22 +1205,24 @@ def api_quiz_add_subject():
 _QUIZ_JOBS: dict = {}
 
 
-def _quiz_job(job_id, data, filename, subj, first_is_correct, ocr_mode):
+def _quiz_job(job_id, data, filename, subj, first_is_correct, ocr_mode, page_range=None, topic_id=None):
     job = _QUIZ_JOBS[job_id]
 
     def progress(page, pages):
         job.update(page=page, pages=pages)
 
     try:
-        result = quiz_parser.parse_pdf(data, first_is_correct, ocr_mode, get_config("tesseract_cmd"), progress)
+        result = quiz_parser.parse_pdf(data, first_is_correct, ocr_mode, get_config("tesseract_cmd"), progress,
+                                       page_range)
         if not result.questions:
             job.update(state="error", error=" ".join(result.warnings) or "Sual tapılmadı.")
             return
-        stats = _quiz().save_parsed(subj["key"], filename, result)
+        stats = _quiz().save_parsed(subj["key"], filename, result, topic_id)
         issues = stats.pop("problem_list")[:50]
         job.update(state="done", result={
             **stats, "pages": result.pages, "found": len(result.questions), "ocr": result.ocr,
             "key_found": result.key_found, "warnings": result.warnings, "issues": issues,
+            "page_range": list(page_range) if page_range else None,
         })
     except Exception as exc:  # noqa: BLE001
         log_error("quiz_bot", f"PDF oxunmadı: {clean_error(exc)}", context=f"Panel: {filename}")
@@ -1010,13 +1242,26 @@ def api_quiz_upload():
     data = upload.read()
     if not data.startswith(b"%PDF"):
         return jsonify({"ok": False, "error": "Bu fayl PDF deyil."}), 400
+    # Səhifə aralığı (istəyə bağlı): məs. kitabın yalnız 120–150-ci səhifələri testdir
+    first, last = (request.form.get(k, "").strip() for k in ("page_start", "page_end"))
+    spec = request.form.get("pages") or (f"{first}-{last}" if first or last else "")
+    try:
+        page_range = quiz_parser.parse_page_range(spec, quiz_parser.page_count(data)) if spec else None
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+    except Exception as exc:  # noqa: BLE001 — zədəli PDF
+        return jsonify({"ok": False, "error": f"PDF oxunmadı: {clean_error(exc)}"}), 400
+    topic_id = request.form.get("topic", type=int) or None
+    if topic_id and (store.topic(topic_id) or {}).get("subject") != subj["key"]:
+        return jsonify({"ok": False, "error": "Mövzu bu fənnə aid deyil."}), 400
     for old in [k for k, j in _QUIZ_JOBS.items() if time.time() - j["created"] > 3600]:
         _QUIZ_JOBS.pop(old, None)
     job_id = secrets.token_hex(8)
     _QUIZ_JOBS[job_id] = {"state": "running", "page": 0, "pages": 0, "created": time.time(), "filename": upload.filename}
     ocr_mode = "force" if request.form.get("images") == "1" else "auto"
     threading.Thread(target=_quiz_job, daemon=True,
-                     args=(job_id, data, upload.filename, subj, request.form.get("mode") == "a", ocr_mode)).start()
+                     args=(job_id, data, upload.filename, subj, request.form.get("mode") == "a", ocr_mode,
+                           page_range, topic_id)).start()
     return jsonify({"ok": True, "job": job_id})
 
 
@@ -1063,7 +1308,8 @@ def api_quiz_questions():
         request.args.get("problems") == "1",
         offset=max(0, int(request.args.get("offset", 0) or 0)),
         limit=min(200, int(request.args.get("limit", 30) or 30)),
-        oldest_first=request.args.get("order") == "asc",
+        oldest_first=request.args.get("order") != "desc",  # PDF-dəki sıra ilə: birinci sual birinci
+        topic_id=request.args.get("topic") or None,
     )
     return jsonify({"total": total, "items": items})
 
@@ -1094,6 +1340,8 @@ def api_quiz_question_update(qid):
         fields["correct_text"] = str(body["correct_text"] or "").strip() or None
     if "active" in body:
         fields["active"] = 1 if body["active"] else 0
+    if "topic_id" in body:
+        fields["topic_id"] = int(body["topic_id"] or 0) or None
     updated = store.update_question(qid, **fields)
     if not updated:
         return jsonify({"ok": False, "error": "Sual tapılmadı."}), 404
@@ -1134,7 +1382,7 @@ def _audience_args(source):
         days = max(0, min(3650, int(source.get("days") or 0)))
     except ValueError:
         days = 0
-    return bots, days, source.get("dedupe", "1") != "0"
+    return bots, days, source.get("dedupe", "0") == "1"  # standart: hər botdan ayrıca
 
 
 @app.route("/api/broadcast/audience")

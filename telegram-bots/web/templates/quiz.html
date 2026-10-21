@@ -51,12 +51,25 @@
           <span>Fənn</span>
           <select class="select" name="subject" id="upload-subject"></select>
         </label>
+        <label class="field grow">
+          <span>Mövzu <small class="muted">(istəyə bağlı)</small></span>
+          <select class="select" id="upload-topic"></select>
+        </label>
         <div class="field">
           <span>Düzgün cavab</span>
           <div class="segmented" id="upload-mode" role="group" aria-label="Düzgün cavab">
             <button type="button" data-v="auto" class="on" title="Cavab açarı, «Cavab: C», * işarəsi">🔎 Avtomatik tap</button>
             <button type="button" data-v="a" title="Test bankında düzgün cavab həmişə birinci variantdır">🅰️ Həmişə A</button>
           </div>
+        </div>
+      </div>
+      <div class="field">
+        <span>Səhifələr <small class="muted">(istəyə bağlı)</small></span>
+        <div class="page-range">
+          <input class="mini-input" type="number" min="1" inputmode="numeric" id="page-start" placeholder="1" aria-label="İlk səhifə">
+          <span class="muted">—</span>
+          <input class="mini-input" type="number" min="1" inputmode="numeric" id="page-end" placeholder="son" aria-label="Son səhifə">
+          <small class="muted">Məs: kitabda testlər yalnız 120–150-ci səhifələrdədirsə — 120 və 150 yaz. Boş = bütün PDF.</small>
         </div>
       </div>
       <label class="toggle" title="Məntiq suallarında simvollar, kəsrlər, cədvəllər olduğu kimi qalır">
@@ -138,6 +151,22 @@
   </div>
 </section>
 
+<section class="card" id="topics-card">
+  <div class="card-head">
+    <div>
+      <h2>Mövzular</h2>
+      <p class="muted small">Hər fənni mövzulara böl — istifadəçi botda istədiyi mövzu üzrə ayrıca test işləyə bilir.
+        Suallara mövzu: PDF yükləyəndə, «Yüklənmiş PDF-lər»də (bütöv və ya sual nömrələri ilə) və ya sualın özündə.</p>
+    </div>
+    <div class="segmented" id="t-subject" role="group" aria-label="Fənn"></div>
+  </div>
+  <div class="topic-list" id="topic-list"></div>
+  <form id="topic-form" class="add-subject" autocomplete="off">
+    <input class="mini-input grow" name="name" placeholder="Yeni mövzu (məs: Ədədi ardıcıllıqlar)" maxlength="60" required>
+    <button class="btn secondary sm" type="submit"><svg class="i"><use href="#i-plus"/></svg>Mövzu əlavə et</button>
+  </form>
+</section>
+
 <section class="card">
   <div class="card-head">
     <h2>Yüklənmiş PDF-lər</h2>
@@ -154,6 +183,7 @@
     </div>
     <div class="filters">
       <div class="segmented" id="q-subject" role="group" aria-label="Fənn filtri"></div>
+      <select class="select" id="q-topic" aria-label="Mövzu filtri"></select>
       <label class="toggle"><input type="checkbox" id="q-problems"><span>Yalnız problemlilər</span></label>
       <label class="search">
         <svg class="i"><use href="#i-search"/></svg>

@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}Test nəticələri{% endblock %}
+
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>Test nəticələri</h1>
+    <p class="sub">Kim hansı testi işləyib, neçə bal yığıb, harada səhv edib — və hansı suallarda hamı çaşır.</p>
+  </div>
+</header>
+
+<section class="kpis">
+  <div class="card kpi">
+    <span class="kpi-icon accent"><svg class="i"><use href="#i-quiz"/></svg></span>
+    <div><div class="kpi-val" id="r-tests">–</div><div class="kpi-label" id="r-week">İşlənmiş test</div></div>
+  </div>
+  <div class="card kpi">
+    <span class="kpi-icon info"><svg class="i"><use href="#i-users"/></svg></span>
+    <div><div class="kpi-val" id="r-users">–</div><div class="kpi-label">Test işləyən</div></div>
+  </div>
+  <div class="card kpi">
+    <span class="kpi-icon success"><svg class="i"><use href="#i-check"/></svg></span>
+    <div><div class="kpi-val" id="r-avg">–</div><div class="kpi-label">Orta nəticə</div></div>
+  </div>
+  <div class="card kpi">
+    <span class="kpi-icon danger"><svg class="i"><use href="#i-trophy"/></svg></span>
+    <div><div class="kpi-val" id="r-full">–</div><div class="kpi-label" id="r-full-label">Tam test — orta</div></div>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <h2>Fənlər üzrə düzgün cavab faizi</h2>
+    <span class="muted small">bütün cavablar əsasında</span>
+  </div>
+  <div class="r-subjects" id="r-subjects"></div>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <div class="segmented" id="r-tab" role="tablist">
+      <button type="button" data-v="tests" class="on">📝 Testlər</button>
+      <button type="button" data-v="users">👥 İstifadəçilər</button>
+      <button type="button" data-v="hard">🔥 Çətin suallar</button>
+    </div>
+    <div class="filters" id="r-filters">
+      <select class="select" id="r-subject" aria-label="Test növü"></select>
+      <select class="select" id="r-mode" aria-label="Rejim">
+        <option value="">Hər iki rejim</option>
+        <option value="exam">⏱ İmtahan</option>
+        <option value="practice">🎯 Məşq</option>
+      </select>
+      <label class="search"><svg class="i"><use href="#i-search"/></svg>
+        <input id="r-q" type="search" placeholder="İstifadəçi: ad, @username, ID"></label>
+      <button class="btn ghost sm" type="button" id="r-user-chip" hidden></button>
+    </div>
+  </div>
+
+  <div id="pane-tests">
+    <div class="table-wrap">
+      <table class="table r-table" id="r-table">
+        <thead><tr><th>İstifadəçi</th><th>Test</th><th>Nəticə</th><th>Düz / Səhv / Boş</th><th>Vaxt</th><th>Tarix</th><th></th></tr></thead>
+        <tbody id="r-rows"></tbody>
+      </table>
+      <div class="table-foot" id="r-foot" hidden>
+        <span id="r-shown"></span>
+        <button class="btn sm secondary" type="button" id="r-more">Daha çox göstər</button>
+      </div>
+      <div class="empty" id="r-empty" hidden>
+        <svg class="i"><use href="#i-quiz"/></svg>
+        <b>Hələ bitmiş test yoxdur</b>
+        <span>İstifadəçilər botda test bitirən kimi burada görünəcək.</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="pane-users" hidden>
+    <div class="table-wrap">
+      <table class="table r-table">
+        <thead><tr><th>İstifadəçi</th><th>Test</th><th>Orta</th><th>Ən yaxşı</th><th>Tam test (ən yaxşı)</th><th>Cavab dəqiqliyi</th><th>Son test</th><th></th></tr></thead>
+        <tbody id="u-rows"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="pane-hard" hidden>
+    <p class="muted small r-note">Ən az düz cavab verilən suallar (ən az 3 cavab). Faiz çox aşağıdırsa, bəlkə düzgün cavab
+      səhv işarələnib — <a class="name-link" href="/quiz">Testlər</a> səhifəsində yoxla.</p>
+    <div class="r-hard" id="h-list"></div>
+  </div>
+</section>
+
+<dialog class="modal r-dialog" id="r-dialog">
+  <div class="ud-head">
+    <div class="grow min0"><b id="rd-title"></b><div class="meta" id="rd-meta"></div></div>
+    <a class="btn ghost sm" id="rd-pdf" target="_blank" rel="noopener"><svg class="i"><use href="#i-download"/></svg>Səhvlər PDF</a>
+    <button class="icon-btn sm" type="button" id="rd-close" aria-label="Bağla">✕</button>
+  </div>
+  <div class="rd-bar">
+    <div class="segmented" id="rd-filter">
+      <button type="button" data-v="" class="on">Hamısı</button>
+      <button type="button" data-v="wrong">❌ Səhvlər</button>
+      <button type="button" data-v="blank">⏭ Boş</button>
+      <button type="button" data-v="correct">✅ Düzlər</button>
+    </div>
+    <div class="rd-map" id="rd-map"></div>
+  </div>
+  <div class="ud-body" id="rd-body"></div>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='quiz_results.js') }}"></script>
+{% endblock %}
