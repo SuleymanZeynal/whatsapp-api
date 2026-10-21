@@ -313,6 +313,15 @@ Brauzerdə aç: **http://localhost:8080** (serverdə: `http://SERVER_IP:8080`)
     Sənin göndərdiklərin **ADMİN** nişanı ilə görünür, siyahıda "Siz:" yazılır.
     Söhbət hər 3 saniyədə özü yenilənir — istifadəçinin cavabı dərhal görünür.
   - İstifadəçi botu bloklayıbsa və ya botu heç başlatmayıbsa, panel bunu aydın yazır
+- 📣 **Toplu mesaj** səhifəsi: seçdiyin botların bütün istifadəçilərinə mesaj göndər
+  - botları seç (hər birinin istifadəçi sayı görünür), «son 7/30/90 gündə aktiv olanlar» filtri
+  - **Hər adama yalnız bir dəfə** — eyni adam bir neçə botdan istifadə edirsə, mesajı ən son yazdığı botdan alır
+  - mətn (`{ad}` — istifadəçinin adı ilə əvəz olunur), şəkil / video / fayl (50 MB-a qədər), link düyməsi,
+    istəyə görə HTML formatlama (`<b>`, `<i>`, `<a href>`); sağda Telegram-dakı kimi önizləmə
+  - göndəriş fonda gedir (Telegram limitinə uyğun ~25 mesaj/san), irəliləyiş, **Dayandır** düyməsi
+  - nəticə: neçəsinə çatdı, neçəsi botu bloklayıb, neçəsi alınmadı. Botu bloklayanlara növbəti dəfə yazılmır
+    (yenidən bota yazana qədər); paneldə bloklananlar həmişə çıxılır
+  - göndərilən mesajlar Söhbətlərdə «Admin» nişanı ilə görünür
 - 🎓 **Testlər** səhifəsi: PDF test banklarını yüklə, fənlər üzrə sual sayı, problemli sualları düzəlt,
   tam testin quruluşu (hər fəndən neçə sual, vaxt), quiz botun adminləri, işlənmiş test statistikası.
 - ⚠️ **Xətalar** səhifəsi: botlarda baş verən hər xəta (kim, hansı mesajda, texniki

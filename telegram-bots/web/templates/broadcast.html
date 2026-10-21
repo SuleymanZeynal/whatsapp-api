@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}Toplu mesaj{% endblock %}
+
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>Toplu mesaj</h1>
+    <p class="sub">Seçdiyin botların bütün istifadəçilərinə mesaj, şəkil, video və ya fayl göndər.</p>
+  </div>
+</header>
+
+<section class="grid-2 bc-grid">
+  <form class="card form" id="bc-form" autocomplete="off">
+    <div class="card-head">
+      <div class="head-with-icon">
+        <span class="bot-icon quiz"><svg class="i"><use href="#i-megaphone"/></svg></span>
+        <div>
+          <h2>Yeni mesaj</h2>
+          <p class="muted small">Mesaj hər istifadəçiyə həmin botun adından gedir.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="field">
+      <span>Kimə göndərilsin</span>
+      <div class="bc-bots" id="bc-bots">
+        {% for b in bots %}
+        <label class="bc-bot" data-bot="{{ b.key }}">
+          <input type="checkbox" name="bot" value="{{ b.key }}" checked>
+          <span class="bot-icon {{ b.cls or b.icon }}"><svg class="i"><use href="#i-{{ b.icon }}"/></svg></span>
+          <span class="grow min0"><b>{{ b.label }} bot</b><small class="muted" data-count>…</small></span>
+        </label>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="bc-row">
+      <label class="field grow">
+        <span>İstifadəçilər</span>
+        <select class="select" id="bc-days">
+          <option value="0">Hamısı</option>
+          <option value="7">Son 7 gündə aktiv olanlar</option>
+          <option value="30">Son 30 gündə aktiv olanlar</option>
+          <option value="90">Son 90 gündə aktiv olanlar</option>
+        </select>
+      </label>
+      <label class="toggle bc-dedupe" title="Eyni adam bir neçə botdan istifadə edirsə, mesajı ən son yazdığı botdan bir dəfə alır">
+        <input type="checkbox" id="bc-dedupe" checked><span>Hər adama yalnız bir dəfə</span>
+      </label>
+    </div>
+
+    <label class="field">
+      <span class="bc-label">Mətn <small class="muted" id="bc-chars">0 / 4096</small></span>
+      <textarea id="bc-text" rows="6" maxlength="4096" placeholder="Salam {ad}! Botumuza yeni funksiya əlavə olundu 🎉"></textarea>
+      <small class="hint"><span><code>{ad}</code> — hər istifadəçinin öz adı ilə əvəz olunur.</span></small>
+    </label>
+
+    <div class="bc-attach">
+      <label class="btn ghost sm" for="bc-file"><svg class="i"><use href="#i-clip"/></svg>Şəkil / video / fayl</label>
+      <input type="file" id="bc-file" hidden>
+      <span class="attach-chip" id="bc-chip" hidden><svg class="i"><use href="#i-file"/></svg><span id="bc-file-name"></span>
+        <button type="button" class="reveal" id="bc-file-x" aria-label="Faylı sil"><svg class="i"><use href="#i-x"/></svg></button></span>
+      <label class="toggle" title="&lt;b&gt;qalın&lt;/b&gt;, &lt;i&gt;kursiv&lt;/i&gt;, &lt;a href=...&gt;link&lt;/a&gt;">
+        <input type="checkbox" id="bc-html"><span>HTML formatlama</span>
+      </label>
+    </div>
+
+    <details class="bc-button" id="bc-button-box">
+      <summary><svg class="i"><use href="#i-link"/></svg>Link düyməsi əlavə et (istəyə bağlı)</summary>
+      <div class="bc-row">
+        <input class="mini-input grow" id="bc-btn-text" maxlength="64" placeholder="Düymənin yazısı (məs: Kanala keç)">
+        <input class="mini-input grow" id="bc-btn-url" placeholder="https://t.me/kanal">
+      </div>
+    </details>
+
+    <div class="bc-summary" id="bc-summary">
+      <svg class="i"><use href="#i-users"/></svg>
+      <div class="grow"><b id="bc-total">…</b><div class="muted small" id="bc-excluded"></div></div>
+    </div>
+    <button class="btn primary block" type="submit" id="bc-send"><svg class="i"><use href="#i-send"/></svg>Göndər</button>
+  </form>
+
+  <div class="card bc-preview-card">
+    <div class="card-head"><h2>Önizləmə</h2><span class="muted small">Telegram-da belə görünəcək</span></div>
+    <div class="bc-phone">
+      <div class="bc-bubble" id="bc-preview">
+        <div class="bc-media" id="bc-preview-media" hidden></div>
+        <div class="bc-text" id="bc-preview-text"><span class="muted">Mətn yaz…</span></div>
+      </div>
+      <div class="bc-inline-btn" id="bc-preview-btn" hidden></div>
+    </div>
+    <p class="muted small bc-note">Telegram botların saniyədə ~30 mesaj göndərməsinə icazə verir — 1000 nəfərə
+      göndəriş ~1 dəqiqə çəkir. Botu bloklamış istifadəçilər sayılır və növbəti dəfə onlara yazılmır.</p>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>Göndərişlər</h2></div>
+  <div class="bc-history" id="bc-history"></div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='broadcast.js') }}"></script>
+{% endblock %}

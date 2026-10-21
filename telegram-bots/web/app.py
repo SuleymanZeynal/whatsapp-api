@@ -61,6 +61,7 @@ from shared import instagram
 from shared.ffmpeg import ffmpeg_location, resolve
 from shared.utils import clean_error
 from shared.ytdlp import js_runtimes
+from web import broadcast
 from quiz_bot import parser as quiz_parser
 from quiz_bot import store as quiz_store
 
@@ -336,6 +337,12 @@ def chats():
 @login_required
 def errors():
     return render_template("errors.html", active="errors")
+
+
+@app.route("/broadcast")
+@login_required
+def broadcast_page():
+    return render_template("broadcast.html", active="broadcast", bots=BOTS)
 
 
 @app.route("/quiz")
@@ -655,17 +662,7 @@ _TG_ERRORS = {
 }
 
 
-def _send_method(mime: str, size: int):
-    """Faylın növünə görə Telegram metodu və sahəsi: şəkil, video, audio və ya sənəd."""
-    if mime.startswith("image/") and mime != "image/gif" and size <= 10 * 1024 * 1024:
-        return "sendPhoto", "photo"
-    if mime == "image/gif":
-        return "sendAnimation", "animation"
-    if mime.startswith("video/"):
-        return "sendVideo", "video"
-    if mime.startswith("audio/"):
-        return "sendAudio", "audio"
-    return "sendDocument", "document"
+_send_method = broadcast.send_method
 
 
 @app.route("/api/chats/<bot>/<int:chat_id>/send", methods=["POST"])
@@ -1115,6 +1112,104 @@ def api_quiz_question_delete(qid):
 def api_quiz_source_delete(source_id):
     deleted = _quiz().delete_source(source_id)
     return jsonify({"ok": True, "deleted": deleted})
+
+
+# ---------------------------------------------------------------------------
+# Toplu mesaj
+# ---------------------------------------------------------------------------
+_broadcast_ready = False
+
+
+def _bc():
+    global _broadcast_ready
+    if not _broadcast_ready:
+        broadcast.init()
+        _broadcast_ready = True
+    return broadcast
+
+
+def _audience_args(source):
+    bots = [b for b in (source.get("bots") or "").split(",") if b in BOT_KEYS]
+    try:
+        days = max(0, min(3650, int(source.get("days") or 0)))
+    except ValueError:
+        days = 0
+    return bots, days, source.get("dedupe", "1") != "0"
+
+
+@app.route("/api/broadcast/audience")
+@login_required
+def api_broadcast_audience():
+    bots, days, dedupe = _audience_args(request.args)
+    all_bots = _bc().audience(BOT_KEYS, days, dedupe=False)["per_bot"]
+    picked = _bc().audience(bots, days, dedupe)
+    return jsonify({
+        "ok": True, "total": len(picked["recipients"]), "per_bot": picked["per_bot"],
+        "excluded": picked["excluded"], "bots_all": all_bots,
+        "tokens": {b: bool(bot_token(b)) for b in BOT_KEYS},
+    })
+
+
+@app.route("/api/broadcast", methods=["POST"])
+@login_required
+def api_broadcast_send():
+    bc = _bc()
+    if any(j["status"] == "running" for j in bc.history(5)):
+        return jsonify({"ok": False, "error": "Başqa toplu göndəriş hələ davam edir — bitməsini gözlə və ya dayandır."}), 409
+    bots, days, dedupe = _audience_args(request.form)
+    if not bots:
+        return jsonify({"ok": False, "error": "Ən az bir bot seç."}), 400
+    missing = [_bot(b)["label"] for b in bots if not bot_token(b)]
+    if missing:
+        return jsonify({"ok": False, "error": f"Token yoxdur: {', '.join(missing)} — Tənzimləmələrdə əlavə et."}), 400
+    text = (request.form.get("text") or "").strip()
+    html = request.form.get("html") == "1"
+    upload = request.files.get("file")
+    if upload and not upload.filename:
+        upload = None
+    file_bytes = upload.read() if upload else None
+    if not text and not file_bytes:
+        return jsonify({"ok": False, "error": "Mesaj boşdur — mətn yaz və ya fayl əlavə et."}), 400
+    limit = 1024 if file_bytes else 4096
+    if len(text) > limit:
+        return jsonify({"ok": False, "error": f"Mətn {limit} simvoldan uzun ola bilməz"
+                                              + (" (fayl altındakı yazı)." if file_bytes else ".")}), 400
+    if file_bytes and len(file_bytes) > TELEGRAM_UPLOAD_LIMIT:
+        return jsonify({"ok": False, "error": TELEGRAM_TOO_LARGE}), 413
+    button_text = (request.form.get("button_text") or "").strip()
+    button_url = (request.form.get("button_url") or "").strip()
+    if bool(button_text) != bool(button_url):
+        return jsonify({"ok": False, "error": "Düymə üçün həm yazı, həm link lazımdır."}), 400
+    if button_url and not re.match(r"^(https?://|tg://)\S+$", button_url):
+        return jsonify({"ok": False, "error": "Düymənin linki https:// ilə başlamalıdır."}), 400
+    recipients = bc.audience(bots, days, dedupe)["recipients"]
+    if not recipients:
+        return jsonify({"ok": False, "error": "Seçilmiş botlarda göndəriləcək istifadəçi yoxdur."}), 400
+    job_id = bc.create(bots, days, dedupe, text, html, upload.filename if upload else None,
+                       button_text or None, button_url or None, len(recipients))
+    bc.start(job_id, recipients, {b: bot_token(b) for b in bots}, {
+        "text": text, "html": html, "button_text": button_text, "button_url": button_url,
+        "file": file_bytes, "file_name": upload.filename if upload else None,
+        "mime": (upload.mimetype if upload else None),
+    })
+    return jsonify({"ok": True, "id": job_id, "total": len(recipients)})
+
+
+@app.route("/api/broadcasts")
+@login_required
+def api_broadcasts():
+    return jsonify({"ok": True, "items": _bc().history(20)})
+
+
+@app.route("/api/broadcasts/<int:job_id>/cancel", methods=["POST"])
+@login_required
+def api_broadcast_cancel(job_id):
+    job = _bc().get(job_id)
+    if not job:
+        return jsonify({"ok": False, "error": "Göndəriş tapılmadı."}), 404
+    if job["status"] == "running":
+        _bc().cancel(job_id)
+    return jsonify({"ok": True})
 
 
 def main() -> None:
