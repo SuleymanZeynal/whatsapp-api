@@ -33,7 +33,15 @@ _OPTION_MARK = re.compile(r"(?:^|(?<=\s)|(?<=\)))((?:[A-EАВСДЕОЫ])|\()\s?
 _NUMBER_LINE = re.compile(r"^[\s\"“'‘]*([0-9ЗзSsОOoIl|Bb]{1,3})\s*[.,:·]")
 _TITLE = re.compile(r"^[^a-zəöüğçşı]*$")  # yalnız böyük hərflər/rəqəmlər — başlıq
 # Bölmə təlimatı (məs: "Aşağıdakı testlərdə ... seçin", "Read the text and answer ...")
-_INSTRUCTION = re.compile(r"aşağıdakı|testlərdə|tapşırıq|qanunauyğunluğu|read\b|answer|questions|choose|seçin", re.I)
+_INSTRUCTION = re.compile(
+    r"aşağıdakı|testlərdə|tapşırıq|qanunauyğunluğu|seçin|tapın|müəyyən\s*edin|göstərin|hesablayın|tamamlayın|"
+    r"fərqli olan|analoji|məntiqi əlaqə|uyğun (?:olan )?variant|verilmiş|"
+    r"read\b|answer|questions|choose|find|complete|select", re.I)
+# Sualın öz şərti var (məs: "61. Qanunauyğunluğu müəyyən edin və ... seçin") — ortaq şərt artıq ona aid deyil
+_OWN_TASK = re.compile(r"müəyyən\s*edin|seçin|tapın|cavablandırın|hesablayın|göstərin", re.I)
+# "97 – 99 – cu suallarda ...", "89-91. Cədvəldə ..." — bir neçə suala aid ortaq şərtin başlanğıcı
+_RANGE_START = re.compile(r"^\s*\d{1,3}\s*[-–—]\s*\d{1,3}\s*(?:[-–—]?\s*c[uüiı]\b|[.,]|\s+sual|\s+question)", re.I)
+_RANGE = re.compile(r"(\d{1,3})\s*[-–—]\s*(\d{1,3})")
 
 
 @dataclass
@@ -66,6 +74,7 @@ class ImageQuestion:
     instruction: str = None
     parts: list = field(default_factory=list)      # segment()-in hissələri (səhifə, sütun, y aralığı...)
     rects: list = field(default_factory=list)      # şəkildəki son düzbucaqlılar [(page, x0, y0, x1, y1)] — paneldə düzəltmək üçün
+    instr_rect: tuple = None                       # ortaq şərtin yeri (page, col, y0, y1) — şəklin üstünə qoyulur
     image: bytes = None
     issues: list = field(default_factory=list)
 
@@ -340,10 +349,17 @@ def segment(lines, column_boxes):
     """
     questions = []
     current = None
-    state = {"instruction": None, "last_num": 0, "section_start": 0, "section_has_options": False}
+    state = {"instruction": None, "instr_rect": None, "instr_range": None, "last_num": 0, "section_start": 0,
+             "section_has_options": False}
 
     def close(next_line=None):
         nonlocal current
+        if current and current.get("instr_rect") and not state["instr_range"]:
+            own = " ".join(ln.text for ln in current["lines"] if ln not in current["options"])
+            if _OWN_TASK.search(own):  # ortaq şərtin bölməsi bitib
+                if state["instr_rect"] == current["instr_rect"]:
+                    state["instruction"] = state["instr_rect"] = None
+                current["instr_rect"] = current["instruction"] = None
         if current:
             if next_line is not None:  # növbəti sətir — şəkil aşağı uzadılanda bundan keçməsin
                 current["limit"] = (next_line.page, next_line.col, next_line.y)
@@ -353,19 +369,38 @@ def segment(lines, column_boxes):
 
     def start(first, preamble):
         nonlocal current
-        notes = [ln.text for ln in preamble if len(ln.text) > 25 and not _TITLE.match(ln.text)]
-        if notes and _INSTRUCTION.search(" ".join(notes)):
-            state["instruction"] = " ".join(notes)[:400]
+        note_lines = [ln for ln in preamble if len(ln.text) > 25 and not _TITLE.match(ln.text)]
+        if note_lines:  # şərtin bütöv bloku: qısa son sətir də ("sözü tapın.") daxil
+            i, j = preamble.index(note_lines[0]), preamble.index(note_lines[-1])
+            h = max(ln.bottom - ln.y for ln in note_lines)
+            while i > 0 and note_lines[0].y - preamble[i - 1].bottom < 1.2 * h and not _TITLE.match(preamble[i - 1].text):
+                i -= 1
+            while j < len(preamble) - 1 and preamble[j + 1].y - preamble[j].bottom < 1.2 * h:
+                j += 1
+            note_lines = preamble[i: j + 1]
+        notes = [ln.text for ln in note_lines]
+        is_instruction = bool(notes) and bool(_INSTRUCTION.search(" ".join(notes)))
         num = first.number()
         if num is None or not 0 < num < 2000:
             num = state["last_num"] + 1
+        if is_instruction:
+            # Ortaq şərt (məs: çərçivəli "Fərqli olan sözü tapın."): bölmənin bütün suallarının şəklinin
+            # üstünə qoyulur — suallarda ayrıca yazılmayıb
+            state["instruction"] = " ".join(notes)[:400]
+            state["instr_rect"] = (note_lines[0].page, note_lines[0].col,
+                                   min(ln.y for ln in note_lines), max(ln.bottom for ln in note_lines))
+            m = _RANGE.search(state["instruction"])  # "5-8-ci suallar", "questions 5-8" — yalnız o suallara
+            state["instr_range"] = (int(m.group(1)), int(m.group(2))) if m and int(m.group(1)) <= num <= int(m.group(2)) else None
         if num == 1 and state["section_has_options"]:  # yeni bölmə
             state["section_start"] = len(questions)
             state["section_has_options"] = False
-            if not (notes and _INSTRUCTION.search(" ".join(notes))):
-                state["instruction"] = None
+            if not is_instruction:
+                state["instruction"] = state["instr_rect"] = state["instr_range"] = None
+        if state["instr_range"] and not state["instr_range"][0] <= num <= state["instr_range"][1]:
+            state["instruction"] = state["instr_rect"] = state["instr_range"] = None
         state["last_num"] = num
-        current = {"num": num, "lines": [first], "options": [], "instruction": state["instruction"]}
+        current = {"num": num, "lines": [first], "options": [], "instruction": state["instruction"],
+                   "instr_rect": state["instr_rect"]}
 
     def continues(prev, key) -> bool:
         """Əvvəlki sual əvvəlki sütunda yarımçıq qalıbmı (variantları yoxdur və ya E-yə çatmayıb)."""
@@ -399,6 +434,10 @@ def segment(lines, column_boxes):
             expected = (current["num"] if current else state["last_num"]) + 1
             # Nömrə adətən sol kənardadır; girintili nömrə (məs: "      35.") yalnız ardıcıllığa uyğundursa
             num = raw if raw is not None and (ln.x <= margin + 40 or (between and raw == expected)) else None
+            if _RANGE_START.match(ln.text) and not ln.is_option:
+                close(ln)  # əvvəlki sual burada bitir; bu sətir növbəti sualların ortaq şərtidir
+                pending.append(ln)
+                continue
             if current is not None:
                 if ln.is_option:
                     current["options"].append(ln)
@@ -507,7 +546,7 @@ def _build(q) -> ImageQuestion:
     body = [ln.text for ln in q["lines"] if ln not in q["options"]]
     text = " ".join(body)
     text = re.sub(r"^[\s\"“'‘]*[0-9ЗзSsОOoIl|Bb]{1,3}\s*[.,:·]\s*", "", text, count=1)
-    iq = ImageQuestion(num=q["num"], text=text.strip(), instruction=q.get("instruction"))
+    iq = ImageQuestion(num=q["num"], text=text.strip(), instruction=q.get("instruction"), instr_rect=q.get("instr_rect"))
     if letters:
         iq.option_count = 5  # DİM testlərində həmişə A–E; fərqlidirsə paneldə dəyişilir
         iq.options = _split_options(opt_text)[: iq.option_count]
@@ -581,6 +620,16 @@ def crop_question(pages, q: ImageQuestion, column_boxes: dict, bounds: dict) -> 
             y0, y1 = _drop_margins(img, x0, x1, max(0, y0), min(img.height, y1), to_bottom, from_top)
         pad_x = 8
         rects.append((page, max(0, x0 + pad_x), max(0, int(y0)), min(img.width, x1 - pad_x), min(img.height, int(y1))))
+    if q.instr_rect:
+        page, col, y0, y1 = q.instr_rect
+        img = pages[page]
+        x0, x1 = column_boxes[page][col]
+        # çərçivəsi ilə birlikdə: yuxarı/aşağıdakı yaxın üfüqi xətlər
+        above = _long_rows(img, x0, x1, max(0, y0 - 34), y0)
+        below = _long_rows(img, x0, x1, y1, min(img.height, y1 + 34))
+        y0 = (above[0] - 4) if above else y0 - 12
+        y1 = (below[-1] + 5) if below else y1 + 12
+        rects.insert(0, (page, x0 + 8, max(0, y0), x1 - 8, min(img.height, y1)))
     q.rects = rects
     return crop_rects(pages, rects)
 

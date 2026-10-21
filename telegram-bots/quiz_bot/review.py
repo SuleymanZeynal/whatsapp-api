@@ -131,7 +131,7 @@ def card(item: dict):
             d.text((x + 4, y + 8), item["subject"], font=f_small, fill=MUTED)
     c.add(f_head.size + 30, header)
 
-    if item.get("instruction"):
+    if item.get("instruction") and not item.get("image"):  # şəkilli sualda şərt şəklin içindədir
         c.text(item["instruction"], font(22), MUTED, gap=10)
     if item.get("passage"):
         passage = item["passage"] if len(item["passage"]) <= 1800 else item["passage"][:1800] + " …"

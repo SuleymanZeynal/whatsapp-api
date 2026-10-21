@@ -270,6 +270,11 @@ Variantsız suallar (məs: «düzgün nömrələri seçin», «Match the words»
 Sual şəkilləri `quiz_images/` qovluğunda saxlanılır (bir sual ~20 KB). Telegram-a hər şəkil bir dəfə
 yüklənir, sonra təkrar göndərilmir.
 
+**Ortaq şərt:** kitabda bir şərt bir neçə suala aiddirsə (məs: çərçivədə «Fərqli olan sözü tapın.» və
+altında 15 sual), şərt kitabdakı kimi kəsilib həmin sualların **hər birinin şəklinin üstünə** qoyulur.
+Şərt növbəti şərtə qədər, öz şərti olan sual gələnə qədər və ya «94 – 96-cı suallar» kimi aralıq yazılıbsa,
+yalnız o suallara aid edilir (məs: ortaq cədvəl/məlumat).
+
 **✂️ Səhv kəsilmiş sual — əl ilə düzəlt:** sual şəkli yarımçıqdırsa (məs: variantlar düşməyib) və ya
 iki sual birləşibsə, sualın yanındakı ✂️ düyməsini (və ya «⚡ Cavabları işarələ»də **✂️ Şəkli düzəlt**) bas.
 PDF-in səhifəsi açılır, sualın çərçivəsi görünür:

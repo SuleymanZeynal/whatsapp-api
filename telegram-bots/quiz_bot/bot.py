@@ -213,9 +213,7 @@ def question_view(session: dict, qmap: dict = None):
     answer = answers[pos]
     lines = [head, ""]
     if q.get("image") and store.image_path(q):
-        # Sual şəkildədir (skan PDF) — mətndə yalnız bölmənin təlimatı (şəkil altı yazısı 1024 simvoldur)
-        if q.get("instruction"):
-            lines += [f"<i>{esc(q['instruction'][:300])}</i>", ""]
+        # Sual şəkildədir (skan PDF); bölmənin ortaq şərti də şəklin üstündədir (OCR mətni təkrar göstərilmir)
         lines.append("👆 Cavabı seç" if q["options"] else open_hint(q))
     else:
         body = esc(q["text"])

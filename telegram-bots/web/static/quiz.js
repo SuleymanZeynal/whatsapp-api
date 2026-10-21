@@ -388,7 +388,7 @@ function renderMark() {
   $("#mark-body").innerHTML = `
     <div class="mark-meta"><span class="pill quiz-pill">${esc(s.emoji)} ${esc(s.name)}</span>
       <span class="q-num">${q.num ? `#${q.num}` : ""}</span>${issues}</div>
-    ${q.instruction ? `<p class="muted small mark-instr">${esc(q.instruction)}</p>` : ""}
+    ${q.instruction && !q.image ? `<p class="muted small mark-instr">${esc(q.instruction)}</p>` : ""}
     ${q.image ? `<img class="mark-img" src="${qImageUrl(q)}" alt="">`
       : `<p class="q-text">${esc(q.text)}</p>${q.options.length ? `<ol class="q-opts">${q.options.map((o, i) => `<li><b>${L[i]})</b><span>${esc(o)}</span></li>`).join("")}</ol>` : ""}`}`;
   const n = q.options.length;
