@@ -52,22 +52,17 @@
     <div class="head-with-icon">
       <span class="bot-icon quiz"><svg class="i"><use href="#i-download"/></svg></span>
       <div>
-        <h2>📱 İstifadəçi tətbiqi (Android)</h2>
-        <p class="muted small">Video, musiqi və avatar yükləmə — botsuz, telefon tətbiqi kimi. Yükləmə bu kompüterdə gedir.</p>
+        <h2>📱 Android tətbiqi «Yüklə»</h2>
+        <p class="muted small">Video, musiqi və avatar yükləmə — botsuz və serversiz: hər şey telefonun özündə işləyir.</p>
       </div>
     </div>
-    <label class="toggle"><input type="checkbox" id="ua-enabled"><span>Açıqdır</span></label>
+    <label class="toggle" title="Brauzer versiyası (/app) — bu kompüterdə işləyir"><input type="checkbox" id="ua-enabled"><span>Brauzer versiyası açıqdır</span></label>
   </div>
-  <div class="ua-grid">
-    <div>
-      <p class="small"><b>1. APK-nı telefona yüklə:</b> telefonda bu ünvanlardan birini aç (telefon və kompüter eyni Wi-Fi-da olmalıdır):</p>
-      <ul class="ua-links" id="ua-apk"></ul>
-      <p class="small"><b>2. Tətbiqi aç</b> və ilk dəfə server ünvanını yaz:</p>
-      <ul class="ua-links" id="ua-urls"></ul>
-      <p class="muted small">Tətbiqi hər yerdən (mobil internetlə) istifadə etmək üçün panel internetdə açıq serverdə
-        işləməlidir (README → «24 saat pulsuz işlətmək»). Brauzerdə yoxlamaq: <a class="name-link" href="/app/" target="_blank">/app</a></p>
-    </div>
-  </div>
+  <p class="small"><b>APK-nı telefona ötürmək:</b> telefonda aşağıdakı ünvanlardan birini aç (telefon və kompüter eyni Wi-Fi-da),
+    və ya <code>telegram-bots/apk/Yukle.apk</code> faylını özünə Telegram-da göndər. Quraşdırandan sonra kompüter lazım deyil.</p>
+  <ul class="ua-links" id="ua-apk"></ul>
+  <p class="muted small">Brauzer versiyası (istəyə bağlı, yükləmə bu kompüterdə gedir):
+    <a class="name-link" href="/app/" target="_blank">/app</a> · telefonda: <span id="ua-urls"></span></p>
 </section>
 
 <section class="card" id="instagram">

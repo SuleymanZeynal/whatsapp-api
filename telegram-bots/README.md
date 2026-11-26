@@ -299,33 +299,30 @@ stop - ⏹ Aktiv testi bitir
 komek - ℹ️ Kömək
 ```
 
-## 📱 İstifadəçi tətbiqi (Android APK) — botsuz
+## 📱 Android tətbiqi «Yüklə» — botsuz və serversiz
 
-Video, Musiqi və Avatar botlarının istifadəçi tərəfi **Android tətbiqi** kimi də var: «Yüklə».
-Link yapışdır (və ya YouTube / TikTok / Instagram-da **Paylaş → Yüklə**) → video / MP3 / profil şəkli
-serverdə (paneli işlədən kompüterdə) yüklənir → **Telefona yüklə** ilə telefonun *Downloads* qovluğuna düşür.
-- 🎬 Video: YouTube, TikTok (logosuz), Instagram və 1000+ sayt, 1080p-yə qədər (Telegram-ın 50 MB limiti yoxdur)
-- 🎵 Musiqi: YouTube → MP3, pleylist (30 mahnıya qədər)
-- 🖼️ Avatar: Instagram / TikTok profil şəkli HD, Instagram story-ləri
+Video, Musiqi və Avatar botlarının işini görən **Android tətbiqi**. Hər şey telefonun özündə işləyir —
+kompüter, server, panel lazım deyil (tətbiqin içində yt-dlp, Python və ffmpeg var).
+- 🎬 **Video**: YouTube, TikTok (logosuz), Instagram, Facebook, X və 1000+ sayt, 1080p-yə qədər
+- 🎵 **Musiqi**: YouTube → MP3, pleylist (30 mahnıya qədər)
+- 🖼️ **Avatar**: TikTok / Instagram profil şəkli; menyudan (⋮) **Instagram ilə daxil ol** — Full HD (1080×1080)
+  və **story-lər** (anonim baxış). Hesab yalnız həmin telefonda saxlanılır.
+- YouTube / TikTok / Instagram tətbiqində **Paylaş → Yüklə** — link özü gəlir və yükləmə başlayır
+- Fayllar qalereyaya düşür: video → `Movies/Yüklə`, şəkil → `Pictures/Yüklə`, mahnı → `Music/Yüklə`
+- Yükləmə fonda da davam edir (bildirişdə irəliləyiş); yükləyici (yt-dlp) 2 gündən bir özü yenilənir,
+  menyudan əl ilə də yeniləmək olar
 
-**Quraşdırma:**
-1. Paneli işə sal (`python run_all.py`), kompüter və telefon **eyni Wi-Fi**-da olsun.
-2. Panel → **Tənzimləmələr → 📱 İstifadəçi tətbiqi**: telefonda oradakı `http://192.168.x.x:8080/app/apk` ünvanını aç,
-   APK-nı yüklə və quraşdır (Android «naməlum mənbələrdən quraşdırma» icazəsi soruşacaq).
-3. Tətbiqi aç, ilk dəfə server ünvanını yaz (məs: `192.168.1.5:8080`) → **Qoşul**.
+**Quraşdırma:** `apk/Yukle.apk` faylını telefona ötür (məs: özünə Telegram-da göndər və ya panel →
+Tənzimləmələr → «Android tətbiqi»ndəki ünvanı telefonda aç) → aç → «naməlum mənbələrdən quraşdırma»ya icazə ver.
+Tələb: Android 7.0+, 64-bit (arm64) telefon (2017-dən sonrakı demək olar ki, bütün telefonlar). APK ~56 MB.
 
-Windows Firewall ilk dəfə «Python-a şəbəkə icazəsi» soruşsa — **İcazə ver** (yoxsa telefon qoşula bilməz).
-Tətbiqi hər yerdən (mobil internetlə) istifadə etmək üçün panel internetdə açıq serverdə işləməlidir
-(aşağıda «24 saat pulsuz işlətmək»); onda ünvan kimi `https://sənin-domenin` yazılır.
+Brauzer versiyası da var (yükləmə paneli işlədən kompüterdə gedir): `http://<kompüterin-ip>:8080/app` —
+panel → Tənzimləmələrdən açıb-bağlamaq olur. Limitlər: `APP_JOBS_PER_HOUR` (40), `APP_MAX_PARALLEL` (3),
+`APP_MAX_FILE_MB` (500); fayllar 30 dəqiqə saxlanılır.
 
-- Tətbiq brauzerdə də işləyir: `http://<ünvan>:8080/app` (Android Chrome-da «Ana ekrana əlavə et»).
-- Paneldə: tətbiqi açıb-bağlamaq (Tənzimləmələr), istifadəsi İcmal-da **App** kimi, xətalar Xətalar səhifəsində.
-- Sui-istifadəyə qarşı: bir istifadəçi eyni anda bir yükləmə, saatda 40 yükləmə (`APP_JOBS_PER_HOUR`),
-  serverdə eyni anda 3 yükləmə (`APP_MAX_PARALLEL`), fayl ≤500 MB (`APP_MAX_FILE_MB`); fayllar 30 dəqiqə saxlanılır.
-- APK-nı yenidən yığmaq: `android/` qovluğu (Android Studio ilə açmaq və ya `./gradlew assembleRelease`);
-  hazır APK `apk/Yukle.apk`. Server ünvanını əvvəlcədən yazmaq: `./gradlew assembleRelease -PserverUrl=https://...`.
-  APK `android/signing/yukle.keystore` açarı ilə imzalanır — yeni versiya köhnəsinin üstünə quraşdırılır
-  (açarı itirmə; repozitoriya açıqdırsa, öz açarını yarat).
+**APK-nı yenidən yığmaq** (`android/` qovluğu): Android Studio ilə aç və ya `./gradlew assembleRelease`
+→ `app/build/outputs/apk/release/app-release.apk`. İmza açarı `android/signing/yukle.keystore` — yeni versiya
+köhnəsinin üstünə quraşdırılır (açarı itirmə; repozitoriya açıqdırsa, öz açarını yarat).
 
 ## 📊 Web Panel (izləmə)
 

@@ -2,20 +2,20 @@ plugins {
     id "com.android.application"
 }
 
-// Server ünvanını APK-ya əvvəlcədən yazmaq olar: gradle assembleRelease -PserverUrl=https://bot.example.com
-def serverUrl = (project.findProperty("serverUrl") ?: "").toString()
-
 android {
     namespace "az.yukle.app"
     compileSdk 35
 
     defaultConfig {
         applicationId "az.yukle.app"
-        minSdk 21
+        minSdk 24
         targetSdk 35
-        versionCode 1
-        versionName "1.0"
-        buildConfigField "String", "DEFAULT_SERVER", "\"${serverUrl}\""
+        versionCode 2
+        versionName "2.0"
+        // Telefonların ~99%-i (2017-dən bəri) arm64; yt-dlp + ffmpeg hər prosessor üçün ayrıca ~50 MB-dır
+        ndk {
+            abiFilters "arm64-v8a"
+        }
     }
 
     signingConfigs {
@@ -39,8 +39,20 @@ android {
         buildConfig true
     }
 
+    packagingOptions {
+        jniLibs {
+            useLegacyPackaging true  // youtubedl-android kitabxanası bunu tələb edir
+        }
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+}
+
+dependencies {
+    // yt-dlp (Python ilə birlikdə) və ffmpeg — telefonun özündə işləyir
+    implementation "io.github.junkfood02.youtubedl-android:library:0.18.1"
+    implementation "io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1"
 }

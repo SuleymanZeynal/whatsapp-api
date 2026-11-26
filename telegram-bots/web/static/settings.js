@@ -300,11 +300,11 @@ async function loadUserApp(enabled) {
   $("#ua-apk").innerHTML = d.apk
     ? urls.map(u => `<li><a class="name-link mono" href="${esc(u)}/app/apk">${esc(u)}/app/apk</a></li>`).join("")
     : `<li class="muted">APK hələ yoxdur — README → «Android tətbiqi» bölməsinə bax.</li>`;
-  $("#ua-urls").innerHTML = urls.map(u => `<li><code>${esc(u)}</code></li>`).join("");
+  $("#ua-urls").innerHTML = urls.map(u => `<code>${esc(u)}/app</code>`).join(" · ") || "—";
 }
 
 $("#ua-enabled").addEventListener("change", e => {
   loadUserApp(e.target.checked);
-  toast(e.target.checked ? "Tətbiq açıldı" : "Tətbiq bağlandı — istifadəçilər «müvəqqəti bağlıdır» görəcək");
+  toast(e.target.checked ? "Brauzer versiyası açıldı" : "Brauzer versiyası bağlandı (APK-ya təsir etmir)");
 });
 loadUserApp();
