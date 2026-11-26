@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="az">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#4f46e5">
+  <title>{{ app_name }}</title>
+  <link rel="manifest" href="{{ url_for('userapp.manifest') }}">
+  <link rel="icon" href="{{ url_for('static', filename='app/icon-192.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='app/icon-192.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='app/app.css') }}">
+</head>
+<body>
+  <header class="top">
+    <img class="logo" src="{{ url_for('static', filename='app/icon-192.png') }}" alt="">
+    <div class="brand"><b>{{ app_name }}</b><span>Video · Musiqi · Profil şəkli</span></div>
+    <button class="install" id="install" type="button" hidden>📲 Quraşdır</button>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button type="button" role="tab" data-tab="video" class="on"><span>🎬</span>Video</button>
+    <button type="button" role="tab" data-tab="music"><span>🎵</span>Musiqi</button>
+    <button type="button" role="tab" data-tab="avatar"><span>🖼️</span>Avatar</button>
+  </nav>
+
+  <main>
+    <form class="card" id="form" autocomplete="off">
+      <p class="hint" id="hint"></p>
+      <div class="platforms" id="platforms" hidden>
+        <button type="button" data-p="instagram" class="on">Instagram</button>
+        <button type="button" data-p="tiktok">TikTok</button>
+        <label class="story"><input type="checkbox" id="story"> 📖 Story-lər</label>
+      </div>
+      <div class="field">
+        <input id="input" type="text" inputmode="url" enterkeyhint="go" placeholder="Linki yapışdır">
+        <button type="button" class="paste" id="paste" aria-label="Yapışdır">📋</button>
+      </div>
+      <button class="go" type="submit" id="go">⬇️ Yüklə</button>
+    </form>
+
+    <section class="card status" id="status" hidden>
+      <div class="spinner" id="spinner"></div>
+      <div class="grow"><b id="status-title">Yüklənir…</b><p id="status-text"></p></div>
+    </section>
+
+    <section id="results"></section>
+
+    <p class="foot">Fayllar serverdə {{ ttl }} dəqiqə saxlanılır — «Telefona yüklə» ilə qalereyana / Yükləmələr qovluğuna saxla.
+      Başqa tətbiqdə (YouTube, TikTok, Instagram) <b>Paylaş → {{ app_name }}</b> seçsən, link özü gələcək.</p>
+  </main>
+
+  <script src="{{ url_for('static', filename='app/app.js') }}"></script>
+</body>
+</html>

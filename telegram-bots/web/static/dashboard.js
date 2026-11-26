@@ -6,6 +6,7 @@ const BOTS = {
   music_bot: { label: "Music", cls: "music", icon: "music" },
   safety_bot: { label: "Safety", cls: "safety", icon: "shield" },
   quiz_bot: { label: "Test", cls: "quiz", icon: "quiz" },
+  web_app: { label: "App", cls: "quiz", icon: "download" },
 };
 const KINDS = { command: "Komanda", link: "Link", message: "Mesaj" };
 const POLL_MS = 4000;

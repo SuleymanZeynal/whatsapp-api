@@ -1,0 +1,46 @@
+plugins {
+    id "com.android.application"
+}
+
+// Server ünvanını APK-ya əvvəlcədən yazmaq olar: gradle assembleRelease -PserverUrl=https://bot.example.com
+def serverUrl = (project.findProperty("serverUrl") ?: "").toString()
+
+android {
+    namespace "az.yukle.app"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "az.yukle.app"
+        minSdk 21
+        targetSdk 35
+        versionCode 1
+        versionName "1.0"
+        buildConfigField "String", "DEFAULT_SERVER", "\"${serverUrl}\""
+    }
+
+    signingConfigs {
+        // Bütün versiyalar eyni açarla imzalanır — telefonda köhnə versiyanın üstünə yenilənir
+        release {
+            storeFile file("../signing/yukle.keystore")
+            storePassword "yukle-app"
+            keyAlias "yukle"
+            keyPassword "yukle-app"
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

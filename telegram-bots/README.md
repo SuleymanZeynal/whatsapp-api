@@ -299,6 +299,34 @@ stop - ⏹ Aktiv testi bitir
 komek - ℹ️ Kömək
 ```
 
+## 📱 İstifadəçi tətbiqi (Android APK) — botsuz
+
+Video, Musiqi və Avatar botlarının istifadəçi tərəfi **Android tətbiqi** kimi də var: «Yüklə».
+Link yapışdır (və ya YouTube / TikTok / Instagram-da **Paylaş → Yüklə**) → video / MP3 / profil şəkli
+serverdə (paneli işlədən kompüterdə) yüklənir → **Telefona yüklə** ilə telefonun *Downloads* qovluğuna düşür.
+- 🎬 Video: YouTube, TikTok (logosuz), Instagram və 1000+ sayt, 1080p-yə qədər (Telegram-ın 50 MB limiti yoxdur)
+- 🎵 Musiqi: YouTube → MP3, pleylist (30 mahnıya qədər)
+- 🖼️ Avatar: Instagram / TikTok profil şəkli HD, Instagram story-ləri
+
+**Quraşdırma:**
+1. Paneli işə sal (`python run_all.py`), kompüter və telefon **eyni Wi-Fi**-da olsun.
+2. Panel → **Tənzimləmələr → 📱 İstifadəçi tətbiqi**: telefonda oradakı `http://192.168.x.x:8080/app/apk` ünvanını aç,
+   APK-nı yüklə və quraşdır (Android «naməlum mənbələrdən quraşdırma» icazəsi soruşacaq).
+3. Tətbiqi aç, ilk dəfə server ünvanını yaz (məs: `192.168.1.5:8080`) → **Qoşul**.
+
+Windows Firewall ilk dəfə «Python-a şəbəkə icazəsi» soruşsa — **İcazə ver** (yoxsa telefon qoşula bilməz).
+Tətbiqi hər yerdən (mobil internetlə) istifadə etmək üçün panel internetdə açıq serverdə işləməlidir
+(aşağıda «24 saat pulsuz işlətmək»); onda ünvan kimi `https://sənin-domenin` yazılır.
+
+- Tətbiq brauzerdə də işləyir: `http://<ünvan>:8080/app` (Android Chrome-da «Ana ekrana əlavə et»).
+- Paneldə: tətbiqi açıb-bağlamaq (Tənzimləmələr), istifadəsi İcmal-da **App** kimi, xətalar Xətalar səhifəsində.
+- Sui-istifadəyə qarşı: bir istifadəçi eyni anda bir yükləmə, saatda 40 yükləmə (`APP_JOBS_PER_HOUR`),
+  serverdə eyni anda 3 yükləmə (`APP_MAX_PARALLEL`), fayl ≤500 MB (`APP_MAX_FILE_MB`); fayllar 30 dəqiqə saxlanılır.
+- APK-nı yenidən yığmaq: `android/` qovluğu (Android Studio ilə açmaq və ya `./gradlew assembleRelease`);
+  hazır APK `apk/Yukle.apk`. Server ünvanını əvvəlcədən yazmaq: `./gradlew assembleRelease -PserverUrl=https://...`.
+  APK `android/signing/yukle.keystore` açarı ilə imzalanır — yeni versiya köhnəsinin üstünə quraşdırılır
+  (açarı itirmə; repozitoriya açıqdırsa, öz açarını yarat).
+
 ## 📊 Web Panel (izləmə)
 
 Botlara gələn hər mesaj, komanda və link avtomatik `bots.db`-yə yazılır.

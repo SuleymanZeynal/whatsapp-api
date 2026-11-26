@@ -1777,3 +1777,6 @@ a.name-link:hover { text-decoration: underline; }
 .cond-card.on { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .cond-card img { display: block; max-width: 100%; border-radius: 8px; background: #fff; }
 .cond-meta { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+
+/* ---------- İstifadəçi tətbiqi (Tənzimləmələr) ---------- */
+.ua-links { margin: 6px 0 14px; padding-left: 20px; display: grid; gap: 4px; font-size: 14px; word-break: break-all; }

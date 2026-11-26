@@ -287,3 +287,24 @@ loadBots();
 loadSystem();
 loadInstagram();
 setInterval(() => { if (!document.hidden) loadBots(); }, 5000);
+
+/* ---- İstifadəçi tətbiqi (Android) ---- */
+async function loadUserApp(enabled) {
+  let d;
+  try {
+    d = enabled === undefined ? await api("/api/userapp") : await post("/api/userapp", { enabled: enabled ? "1" : "0" });
+  } catch (err) { toast(err.message, "error"); return; }
+  $("#ua-enabled").checked = d.enabled;
+  // localhost telefonda işləmir — yalnız şəbəkə ünvanları
+  const urls = [...new Set([...d.lan_urls, d.this_url])].filter(u => !/\/\/(localhost|127\.)/.test(u));
+  $("#ua-apk").innerHTML = d.apk
+    ? urls.map(u => `<li><a class="name-link mono" href="${esc(u)}/app/apk">${esc(u)}/app/apk</a></li>`).join("")
+    : `<li class="muted">APK hələ yoxdur — README → «Android tətbiqi» bölməsinə bax.</li>`;
+  $("#ua-urls").innerHTML = urls.map(u => `<li><code>${esc(u)}</code></li>`).join("");
+}
+
+$("#ua-enabled").addEventListener("change", e => {
+  loadUserApp(e.target.checked);
+  toast(e.target.checked ? "Tətbiq açıldı" : "Tətbiq bağlandı — istifadəçilər «müvəqqəti bağlıdır» görəcək");
+});
+loadUserApp();

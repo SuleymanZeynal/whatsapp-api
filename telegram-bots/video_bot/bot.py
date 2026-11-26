@@ -78,6 +78,10 @@ _MERGED_FORMAT = f"bv*{_FIT_VIDEO}+ba{_FIT_AUDIO}/bv*{_FIT_VIDEO}+ba/b{_FIT_SING
 _SINGLE_FORMAT = f"b{_FIT_SINGLE}/b"  # FFmpeg yoxdursa — yalnız hazır (səsli) fayl
 _FORMAT_SORT = ["res:720", "vcodec:h264", "acodec:aac", "ext:mp4:m4a"]
 
+# İstifadəçi tətbiqi (/app): Telegram-ın 50 MB limiti yoxdur — 1080p-yə qədər
+_APP_FORMAT = "bv*[height<=1080]+ba/b[height<=1080]/bv*+ba/b"
+_APP_FORMAT_SORT = ["res:1080", "vcodec:h264", "acodec:aac", "ext:mp4:m4a"]
+
 _RETRYABLE = ("unexpected response", "unable to extract", "blocked", "http error 403", "captcha", "challenge")
 
 
@@ -102,15 +106,22 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     )
 
 
-def download_video(url: str, out_dir: str) -> str:
-    """Linkdən videonu yükləyir, fayl yolunu qaytarır. (sinxron)"""
+def download_video(url: str, out_dir: str, meta: dict = None, for_app: bool = False) -> str:
+    """
+    Linkdən videonu yükləyir, fayl yolunu qaytarır. (sinxron)
+    meta — verilsə, videonun adı (title) bura yazılır. for_app — tətbiq üçün (50 MB limiti yoxdur, 1080p).
+    """
     out_tmpl = os.path.join(out_dir, f"{uuid.uuid4().hex}.%(ext)s")
     platform = detect_platform(url)
 
     ffmpeg = ffmpeg_location()
+    if for_app:
+        fmt, sort = (_APP_FORMAT if ffmpeg else "b[height<=1080]/b"), _APP_FORMAT_SORT
+    else:
+        fmt, sort = (_MERGED_FORMAT if ffmpeg else _SINGLE_FORMAT), _FORMAT_SORT
     ydl_opts = apply_js_runtimes({
-        "format": _MERGED_FORMAT if ffmpeg else _SINGLE_FORMAT,
-        "format_sort": _FORMAT_SORT,
+        "format": fmt,
+        "format_sort": sort,
         "outtmpl": out_tmpl,
         "noplaylist": True,
         "quiet": True,
@@ -134,6 +145,8 @@ def download_video(url: str, out_dir: str) -> str:
     if COOKIES_FILE and os.path.exists(COOKIES_FILE):
         ydl_opts["cookiefile"] = COOKIES_FILE
 
+    if meta is not None:
+        ydl_opts["_meta"] = meta
     if platform != "tiktok":
         return _download(url, ydl_opts)
 
@@ -172,8 +185,13 @@ def _download(url: str, ydl_opts: dict) -> str:
 
 
 def _run_ytdlp(url: str, ydl_opts: dict) -> str:
+    ydl_opts = dict(ydl_opts)
+    meta = ydl_opts.pop("_meta", None)
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
         info = ydl.extract_info(url, download=True)
+        if meta is not None:
+            meta["title"] = info.get("title")
+            meta["uploader"] = info.get("uploader") or info.get("channel")
         filename = ydl.prepare_filename(info)
         if not os.path.exists(filename):
             base = os.path.splitext(filename)[0]

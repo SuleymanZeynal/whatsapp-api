@@ -63,6 +63,7 @@ from shared.ffmpeg import ffmpeg_location, resolve
 from shared.utils import clean_error
 from shared.ytdlp import js_runtimes
 from web import broadcast
+from web.userapp import bp as userapp_bp
 from quiz_bot import parser as quiz_parser
 from quiz_bot import store as quiz_store
 
@@ -143,6 +144,7 @@ init_db()
 
 app = Flask(__name__)
 app.secret_key = _secret_key()
+app.register_blueprint(userapp_bp)  # /app — istifadəçi tətbiqi (Android APK bunu açır)
 app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
@@ -193,7 +195,7 @@ def _log_in() -> None:
 @app.before_request
 def _require_setup():
     """Şifrə təyin edilməyibsə hər şeyi quraşdırma səhifəsinə yönləndir."""
-    if request.endpoint in ("static", "setup"):
+    if request.endpoint in ("static", "setup") or request.blueprint == "userapp":  # istifadəçi tətbiqi açıqdır
         return None
     if needs_setup():
         if request.path.startswith("/api/"):
@@ -1224,6 +1226,19 @@ def api_quiz_crop_save(qid):
         head = Image.open(_quiz().condition_path(cond)).convert("L")
     png = ocr.crop_rects(pages, rects, head)
     return jsonify({"ok": True, "item": _quiz().set_image(qid, png, rects, cond["id"] if cond else None)})
+
+
+# ---- İstifadəçi tətbiqi (/app, Android APK) ----
+@app.route("/api/userapp", methods=["GET", "POST"])
+@login_required
+def api_userapp():
+    from web import userapp
+
+    if request.method == "POST":
+        set_config("user_app_enabled", "1" if request.form.get("enabled") == "1" else "0")
+    return jsonify({"ok": True, "enabled": userapp.enabled(), "name": userapp.APP_NAME,
+                    "apk": os.path.isfile(userapp.APK_PATH), "this_url": request.host_url.rstrip("/"),
+                    "lan_urls": userapp.lan_addresses(PORT)})
 
 
 # ---- Şərtlər kitabxanası ----
