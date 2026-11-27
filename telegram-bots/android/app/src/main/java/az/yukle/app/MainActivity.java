@@ -65,7 +65,7 @@ public class MainActivity extends Activity implements Jobs.Listener {
     private EditText input;
     private CheckBox story;
     private LinearLayout platforms, status, results;
-    private Button igButton, ttButton, go;
+    private Button igButton, ttButton, go, igLogin;
     private ProgressBar bar;
     private Runnable pendingStart;
     private Jobs.Job shown;
@@ -97,6 +97,7 @@ public class MainActivity extends Activity implements Jobs.Listener {
     protected void onResume() {
         super.onResume();
         Jobs.addListener(this);
+        refreshLogin();
         Jobs.Job job = Jobs.current();
         if (job != null) onJob(job);
     }
@@ -203,6 +204,18 @@ public class MainActivity extends Activity implements Jobs.Listener {
         platforms.addView(story, sp);
         form.addView(platforms);
 
+        // Instagram hesabsız sorğuları tez limitləyir — giriş düyməsi görünən yerdə olsun
+        igLogin = new Button(this);
+        igLogin.setText("🔑  Instagram ilə daxil ol — limit az, Full HD və story");
+        igLogin.setAllCaps(false);
+        igLogin.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        igLogin.setTextColor(ACCENT);
+        igLogin.setBackground(round(card, ACCENT, 12));
+        igLogin.setOnClickListener(v -> instagramLogin());
+        LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+        lp2.bottomMargin = dp(10);
+        form.addView(igLogin, lp2);
+
         LinearLayout row = new LinearLayout(this);
         input = new EditText(this);
         input.setSingleLine(true);
@@ -284,6 +297,13 @@ public class MainActivity extends Activity implements Jobs.Listener {
                 : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         platforms.setVisibility("avatar".equals(key) ? View.VISIBLE : View.GONE);
         prefs().edit().putString("tab", key).apply();
+        refreshLogin();
+    }
+
+    private void refreshLogin() {
+        if (igLogin == null) return;
+        boolean show = "avatar".equals(tab) && "instagram".equals(platform) && instagramCookies() == null;
+        igLogin.setVisibility(show ? View.VISIBLE : View.GONE);
     }
 
     private void setPlatform(String p) {
@@ -291,6 +311,7 @@ public class MainActivity extends Activity implements Jobs.Listener {
         styleChip(igButton, "instagram".equals(p));
         styleChip(ttButton, "tiktok".equals(p));
         story.setVisibility("instagram".equals(p) ? View.VISIBLE : View.INVISIBLE);
+        refreshLogin();
     }
 
     /** Linkə görə doğru bölmə (məs: TikTok profili → Avatar). */
@@ -454,7 +475,7 @@ public class MainActivity extends Activity implements Jobs.Listener {
         m.setOnMenuItemClickListener(item -> {
             if (item.getItemId() == 1) {
                 if (logged) {
-                    CookieManager.getInstance().removeAllCookies(null);
+                    CookieManager.getInstance().removeAllCookies(v -> refreshLogin());
                     toast("Instagram hesabından çıxıldı");
                 } else {
                     instagramLogin();
@@ -493,7 +514,9 @@ public class MainActivity extends Activity implements Jobs.Listener {
             public void onPageFinished(WebView view, String url) {
                 if (instagramCookies() != null && d.isShowing()) {
                     CookieManager.getInstance().flush();
+                    Social.clearCooldowns();  // hesabla sorğular ayrı limitlənir
                     d.dismiss();
+                    refreshLogin();
                     toast("✅ Instagram hesabı qoşuldu — HD şəkil və story-lər açıqdır");
                 }
             }

@@ -36,6 +36,42 @@ final class Social {
     private Social() {
     }
 
+    // ------------------------------------------------------------------
+    // Limit (429): sayt bu şəbəkədən gələn sorğuları müvəqqəti məhdudlaşdırıb.
+    // Bir müddət həmin sayta sorğu göndərmirik — təkrar cəhdlər limiti uzadır.
+    // ------------------------------------------------------------------
+    static final long COOLDOWN_MS = 5 * 60 * 1000;
+    private static final Map<String, Long> LIMITED_UNTIL = new java.util.concurrent.ConcurrentHashMap<>();
+
+    static void checkCooldown(String platform) throws UserError {
+        Long until = LIMITED_UNTIL.get(platform);
+        long left = until == null ? 0 : until - System.currentTimeMillis();
+        if (left > 0) {
+            long minutes = Math.max(1, (left + 59999) / 60000);
+            throw new UserError(name(platform) + " limiti hələ bitməyib — təxminən " + minutes
+                    + " dəqiqə sonra yenidən yoxla (və ya Wi-Fi ↔ mobil internet dəyiş).");
+        }
+    }
+
+    static void clearCooldowns() {
+        LIMITED_UNTIL.clear();
+    }
+
+    static UserError limited(String platform, boolean loggedIn) {
+        LIMITED_UNTIL.put(platform, System.currentTimeMillis() + COOLDOWN_MS);
+        StringBuilder sb = new StringBuilder(name(platform))
+                .append(" bu internet şəbəkəsindən gələn sorğulara müvəqqəti limit qoyub (adətən bir neçə dəqiqədən bir saata qədər).");
+        if ("instagram".equals(platform) && !loggedIn) {
+            sb.append("\n\n💡 «Instagram ilə daxil ol» — hesabla daxil olanda limit xeyli az olur.");
+        }
+        sb.append("\n\nBir az sonra və ya başqa şəbəkə ilə (Wi-Fi ↔ mobil internet) yenidən yoxla.");
+        return new UserError(sb.toString());
+    }
+
+    private static String name(String platform) {
+        return "tiktok".equals(platform) ? "TikTok" : "Instagram";
+    }
+
     /** İstifadəçinin göstərdiyi xəta (izahlı, Azərbaycan dilində). */
     static final class UserError extends Exception {
         UserError(String message) {
@@ -108,10 +144,19 @@ final class Social {
     // TikTok
     // ------------------------------------------------------------------
     static String tiktokAvatar(String username) throws Exception {
-        String html = new String(get("https://www.tiktok.com/@" + username, desktop()), "UTF-8");
+        checkCooldown("tiktok");
+        String html;
+        try {
+            html = new String(get("https://www.tiktok.com/@" + username, desktop()), "UTF-8");
+        } catch (HttpError e) {
+            if (e.code == 429 || e.code == 403) throw limited("tiktok", false);
+            if (e.code == 404) throw new UserError("Bu TikTok istifadəçisi tapılmadı.");
+            throw e;
+        }
         Matcher m = Pattern.compile("<script id=\"__UNIVERSAL_DATA_FOR_REHYDRATION__\"[^>]*>(.*?)</script>", Pattern.DOTALL)
                 .matcher(html);
-        if (!m.find()) throw new UserError("TikTok profili tapılmadı (səhifə dəyişmiş ola bilər).");
+        if (!m.find()) throw new UserError(
+                "TikTok profili açılmadı — TikTok bu şəbəkədən yoxlama (captcha) istəyə bilər. Bir az sonra yenidən yoxla.");
         JSONObject user;
         try {
             user = new JSONObject(m.group(1)).getJSONObject("__DEFAULT_SCOPE__")
@@ -131,6 +176,7 @@ final class Social {
     // ------------------------------------------------------------------
     /** web_profile_info -> user JSON. cookies — Instagram-a daxil olunubsa (yoxdursa null). */
     static JSONObject instagramUser(String username, String cookies) throws Exception {
+        checkCooldown("instagram");
         Map<String, String> h = desktop();
         h.put("X-IG-App-ID", IG_WEB_APP_ID);
         h.put("Referer", "https://www.instagram.com/");
@@ -141,9 +187,10 @@ final class Social {
                     + URLEncoder.encode(username, "UTF-8"), h);
         } catch (HttpError e) {
             if (e.code == 404) throw new UserError("@" + username + " adlı Instagram hesabı tapılmadı.");
-            if (e.code == 429) throw new UserError("Instagram hazırda çox yüklüdür. Bir az sonra yenidən cəhd et.");
-            if (e.code == 401 || e.code == 302) throw new UserError(
-                    "Instagram bu sorğunu qəbul etmədi. Menyudan «Instagram ilə daxil ol» et və yenidən cəhd et.");
+            if (e.code == 429) throw limited("instagram", cookies != null);
+            if (e.code == 401 || e.code == 302 || e.code == 403) throw new UserError(cookies == null
+                    ? "Instagram hesabsız sorğunu qəbul etmədi. «Instagram ilə daxil ol» et və yenidən yoxla."
+                    : "Instagram sessiyasının vaxtı bitib — yenidən «Instagram ilə daxil ol».");
             throw e;
         }
         JSONObject user = new JSONObject(new String(body, "UTF-8")).optJSONObject("data");
@@ -178,8 +225,8 @@ final class Social {
             body = get("https://www.instagram.com/graphql/query/?query_hash=" + STORIES_QUERY + "&variables="
                     + URLEncoder.encode(variables, "UTF-8"), h);
         } catch (HttpError e) {
-            if (e.code == 429) throw new UserError("Instagram hazırda çox yüklüdür. Bir az sonra yenidən cəhd et.");
-            if (e.code == 401 || e.code == 302) throw new UserError(
+            if (e.code == 429) throw limited("instagram", true);
+            if (e.code == 401 || e.code == 302 || e.code == 403) throw new UserError(
                     "Instagram sessiyasının vaxtı bitib — menyudan yenidən «Instagram ilə daxil ol».");
             throw e;
         }
