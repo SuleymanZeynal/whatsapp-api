@@ -311,6 +311,27 @@ def start_bot(name: str) -> None:
     )
 
 
+# Paneldən başladılan botlar yadda saxlanılır: panel yenidən başlayanda (məs: server reboot) özü açır
+_AUTOSTART_KEY = "bots_autostart"
+
+
+def _autostart_set(name: str, on: bool) -> None:
+    names = [n for n in (get_config(_AUTOSTART_KEY, "") or "").split(",") if n in BOT_KEYS and n != name]
+    if on:
+        names.append(name)
+    set_config(_AUTOSTART_KEY, ",".join(names))
+
+
+def autostart_bots() -> list:
+    """Əvvəl işləyən botları başladır (tokeni olanları). -> başladılanların adları."""
+    started = []
+    for name in (get_config(_AUTOSTART_KEY, "") or "").split(","):
+        if name in BOT_KEYS and token_source(name) and not bot_running(name):
+            start_bot(name)
+            started.append(name)
+    return started
+
+
 def stop_bot(name: str) -> None:
     proc = _PROCS.get(name)
     if proc and proc.poll() is None:
@@ -566,6 +587,7 @@ def api_bot(action):
         start_bot(name)
     else:
         return jsonify({"ok": False, "error": "Naməlum əməliyyat"}), 400
+    _autostart_set(name, action != "stop")
     return jsonify({"ok": True, "running": bot_running(name)})
 
 
@@ -1640,6 +1662,9 @@ def main() -> None:
         print("✅ Panel şifrəsi silindi. Növbəti açılışda yeni şifrə təyin edə bilərsən.")
         return
     print(f"📊 Web panel: http://localhost:{PORT}")
+    started = autostart_bots()
+    if started:
+        print("🤖 Əvvəl işləyən botlar başladıldı: " + ", ".join(started))
     if needs_setup():
         print("🔐 İlk açılış: brauzerdə paneli aç və giriş şifrəsini təyin et.")
     app.run(host="0.0.0.0", port=PORT)

@@ -417,6 +417,29 @@ Brauzerdə aç: **http://localhost:8080** (serverdə: `http://SERVER_IP:8080`)
 
 ---
 
+## 🐧 Ubuntu serverdə quraşdırma (24 saat, web panel ilə)
+
+```bash
+sudo apt install -y git
+git clone -b claude/gallant-hawking-5ffcez https://github.com/SuleymanZeynal/whatsapp-api.git
+cd whatsapp-api/telegram-bots
+bash deploy/install-ubuntu.sh
+```
+Skript hər şeyi qurur: Python mühiti (venv) və kitabxanalar, FFmpeg, Tesseract OCR (aze + eng), Deno
+(YouTube üçün) və `telegram-bots` **systemd xidməti** — panel 24 saat işləyir, server yenidən başlayanda
+özü açılır. Sonra brauzerdə `http://SERVER_IP:8080` → şifrə təyin et → **Tənzimləmələr** → token-lər →
+botları **Başlat**. Paneldən başladılan botları panel yadda saxlayır və server yenidən başlayanda özü açır.
+
+- Loglar: `journalctl -u telegram-bots -f`
+- Yenidən başlat: `sudo systemctl restart telegram-bots` · dayandır: `sudo systemctl stop telegram-bots`
+- Yeniləmə: `cd whatsapp-api && git pull && sudo systemctl restart telegram-bots`
+  (yeni kitabxana əlavə olunubsa: `telegram-bots/venv/bin/pip install -r telegram-bots/requirements.txt`)
+- Port: `PANEL_PORT=9000 bash deploy/install-ubuntu.sh`
+- Bulud serverində (Oracle, Contabo...) provayderin panelində də 8080 portunu açmaq lazım ola bilər
+- ⚠️ Panel adi `http://` ilə işləyir — şifrə şəbəkədə açıq gedir. İnternetə açıq serverdə güclü şifrə
+  qoy; daha təhlükəsizi domen + HTTPS (məs: nginx + Let's Encrypt) və ya SSH tuneli:
+  `ssh -L 8080:localhost:8080 user@SERVER_IP` → kompüterdə `http://localhost:8080`
+
 ## ☁️ 24 saat pulsuz işlətmək
 
 - **Oracle Cloud Free Tier** — həmişəlik pulsuz VPS. `run_all.py`-ı `systemd` və ya `screen` ilə işlət.

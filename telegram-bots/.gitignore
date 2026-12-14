@@ -11,3 +11,4 @@ bots.db-shm
 
 # Test botu: skan PDF-lərdən kəsilmiş sual şəkilləri
 quiz_images/
+venv/
