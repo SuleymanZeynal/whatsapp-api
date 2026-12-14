@@ -204,6 +204,11 @@ def _user_error(exc) -> str:
     if isinstance(exc, (instagram.InstagramBlocked, instagram.LoginRequired)):
         return "Instagram hazırda bu sorğunu qəbul etmir. Bir az sonra yenidən cəhd et."
     text = clean_error(exc)
+    from shared.ytdlp import explain
+
+    nice = explain("web_app", text)
+    if nice:
+        return nice
     low = text.lower()
     if "private" in low or "login" in low:
         return "Bu məzmun gizlidir və ya giriş tələb edir."

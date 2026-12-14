@@ -1780,3 +1780,4 @@ a.name-link:hover { text-decoration: underline; }
 
 /* ---------- İstifadəçi tətbiqi (Tənzimləmələr) ---------- */
 .ua-links { margin: 6px 0 14px; padding-left: 20px; display: grid; gap: 4px; font-size: 14px; word-break: break-all; }
+.yt-steps { margin: 0 0 14px; padding-left: 20px; display: grid; gap: 6px; }

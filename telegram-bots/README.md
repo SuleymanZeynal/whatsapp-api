@@ -438,6 +438,11 @@ botları **Başlat**. Paneldən başladılan botları panel yadda saxlayır və 
   quraşdırma skripti soruşur; `/etc/telegram-bots.env` faylında saxlanılır (yalnız root oxuyur).
   Dəyişmək: `sudo nano /etc/telegram-bots.env && sudo systemctl restart telegram-bots`.
   Bir IP-dən 10 səhv cəhd → 10 dəqiqə blok. İstifadəçi tətbiqinin brauzer versiyası (`/app`) açıq qalır.
+- **«Sign in to confirm you’re not a bot»** (YouTube bulud serverlərini tez-tez belə yoxlayır):
+  panel → **Tənzimləmələr → YouTube cookies** — oradakı 3 addımla YouTube hesabının `cookies.txt` faylını yüklə
+  (gizli pəncərədə **ikinci** Google hesabı ilə daxil ol, «Get cookies.txt LOCALLY» ilə ixrac et, pəncərəni bağla).
+  Video, Music bot və `/app` onu avtomatik istifadə edir; fayl `secrets/` qovluğunda (git-ə düşmür, icazə 600).
+  Xəta yenə çıxsa — cookies-in vaxtı bitib, yenisini yüklə.
 - Port: `PANEL_PORT=9000 bash deploy/install-ubuntu.sh`
 - Bulud serverində (Oracle, Contabo...) provayderin panelində də 8080 portunu açmaq lazım ola bilər
 - ⚠️ Panel adi `http://` ilə işləyir — şifrə şəbəkədə açıq gedir. İnternetə açıq serverdə güclü şifrə

@@ -47,6 +47,34 @@
   {% endfor %}
 </section>
 
+<section class="card" id="ytcookies">
+  <div class="card-head">
+    <div class="head-with-icon">
+      <span class="bot-icon video"><svg class="i"><use href="#i-video"/></svg></span>
+      <div>
+        <h2>YouTube cookies</h2>
+        <p class="muted small">Serverdə «Sign in to confirm you’re not a bot» xətası çıxırsa: YouTube hesabının cookies
+          faylını yüklə — Video, Music bot və /app onu avtomatik istifadə edir.</p>
+      </div>
+    </div>
+    <span class="status" id="yt-status">…</span>
+  </div>
+  <ol class="small yt-steps">
+    <li>Kompüterdə brauzerdə <b>gizli (incognito) pəncərə</b> aç və YouTube-a <b>ikinci (əsas olmayan) Google hesabı</b> ilə daxil ol
+      — YouTube çox yükləmə edən hesabı məhdudlaşdıra bilər.</li>
+    <li>Həmin pəncərədə <b>youtube.com</b> açıqkən «Get cookies.txt LOCALLY» genişlənməsi ilə cookies-ni ixrac et
+      (<code>cookies.txt</code>).</li>
+    <li>Gizli pəncərəni <b>bağla</b> (açıq qalsa YouTube cookies-ni dəyişir və fayl tez köhnəlir), faylı bura yüklə.</li>
+  </ol>
+  <form id="yt-form" class="token-row" autocomplete="off">
+    <input type="file" name="file" id="yt-file" accept=".txt,text/plain">
+    <button class="btn secondary" type="submit">Yüklə</button>
+    <button class="btn ghost danger" type="button" id="yt-delete" hidden>Sil</button>
+  </form>
+  <p class="muted small">Fayl serverdə yalnız panelin istifadəçisi oxuya bilən qovluqda saxlanılır (<code>secrets/</code>, git-ə düşmür).
+    Xəta yenə çıxsa — cookies-in vaxtı bitib, yenisini yüklə.</p>
+</section>
+
 <section class="card" id="userapp">
   <div class="card-head">
     <div class="head-with-icon">

@@ -308,3 +308,41 @@ $("#ua-enabled").addEventListener("change", e => {
   toast(e.target.checked ? "Brauzer versiyası açıldı" : "Brauzer versiyası bağlandı (APK-ya təsir etmir)");
 });
 loadUserApp();
+
+/* ---- YouTube cookies ---- */
+function renderYtCookies(d) {
+  const el = $("#yt-status");
+  if (!d.present) {
+    el.className = "status missing";
+    el.textContent = "Yüklənməyib";
+  } else {
+    const exp = d.expires ? new Date(d.expires * 1000) : null;
+    const expired = exp && exp < new Date();
+    el.className = `status ${expired ? "missing" : "running"}`;
+    el.textContent = expired ? "Vaxtı bitib — yenisini yüklə"
+      : `${d.youtube} cookie${exp ? ` · ${exp.toLocaleDateString("az")} qədər` : ""}`;
+  }
+  $("#yt-delete").hidden = !d.present;
+}
+
+async function loadYtCookies() {
+  try { renderYtCookies(await api("/api/youtube-cookies")); } catch (err) { /* panel giriş */ }
+}
+
+$("#yt-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  if (!$("#yt-file").files.length) { toast("cookies.txt faylını seç", "error"); return; }
+  try {
+    const d = await api("/api/youtube-cookies", { method: "POST", body: new FormData(e.target) });
+    renderYtCookies(d);
+    e.target.reset();
+    toast("YouTube cookies saxlandı — botlar növbəti yükləmədən istifadə edəcək");
+  } catch (err) { toast(err.message, "error"); }
+});
+
+$("#yt-delete").addEventListener("click", async () => {
+  if (!(await confirmDialog({ title: "YouTube cookies silinsin?", ok: "Sil", iconName: "trash" }))) return;
+  try { renderYtCookies(await post("/api/youtube-cookies/delete", {})); toast("Silindi"); }
+  catch (err) { toast(err.message, "error"); }
+});
+loadYtCookies();

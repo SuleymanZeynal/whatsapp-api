@@ -41,7 +41,7 @@ from shared.db import (
     run_bot,
 )
 from shared.ffmpeg import ffmpeg_location
-from shared.ytdlp import DENO_INSTALL_HINT, apply_js_runtimes, js_runtimes
+from shared.ytdlp import DENO_INSTALL_HINT, apply_js_runtimes, explain, js_runtimes
 from shared.utils import MAX_FILE_SIZE, extract_url, human_size, run_blocking
 
 logging.basicConfig(
@@ -191,7 +191,8 @@ async def _send_one(update, context, video_url: str, idx: int, total: int) -> bo
                 return True  # Telegram faylı adətən çatdırır
             logger.exception("MP3 xətası")
             message = report_error("music_bot", update, f"Mahnı yüklənir ({video_url})", exc)
-            await status.edit_text(f"{prefix}❌ Xəta: {message[:150]}")
+            nice = explain("music_bot", message)
+            await status.edit_text(f"{prefix}❌ {nice}" if nice else f"{prefix}❌ Xəta: {message[:150]}")
             return False
 
 
@@ -206,7 +207,8 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     except Exception as exc:  # noqa: BLE001
         logger.exception("Pleylist oxuma xətası")
         message = report_error("music_bot", update, "Link oxunur", exc)
-        await update.message.reply_text(f"❌ Linki oxuya bilmədim: {message[:150]}")
+        nice = explain("music_bot", message)
+        await update.message.reply_text(f"❌ {nice}" if nice else f"❌ Linki oxuya bilmədim: {message[:150]}")
         return
 
     if not entries:

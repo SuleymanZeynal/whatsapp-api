@@ -1291,6 +1291,36 @@ def api_quiz_crop_save(qid):
     return jsonify({"ok": True, "item": _quiz().set_image(qid, png, rects, cond["id"] if cond else None)})
 
 
+# ---- YouTube cookies (serverdə "bot olmadığını təsdiqlə" xətası üçün) ----
+@app.route("/api/youtube-cookies", methods=["GET", "POST"])
+@login_required
+def api_youtube_cookies():
+    from shared import ytdlp
+
+    if request.method == "POST":
+        upload = request.files.get("file")
+        if not upload or not upload.filename:
+            return jsonify({"ok": False, "error": "cookies.txt faylını seç."}), 400
+        raw = upload.read(2 * 1024 * 1024 + 1)
+        if len(raw) > 2 * 1024 * 1024:
+            return jsonify({"ok": False, "error": "Fayl çox böyükdür — yalnız youtube.com cookies-ni ixrac et."}), 400
+        text = raw.decode("utf-8", errors="replace")
+        error = ytdlp.validate_cookies(text)
+        if error:
+            return jsonify({"ok": False, "error": error}), 400
+        ytdlp.save_cookies(text)
+    return jsonify({"ok": True, **ytdlp.cookies_status()})
+
+
+@app.route("/api/youtube-cookies/delete", methods=["POST"])
+@login_required
+def api_youtube_cookies_delete():
+    from shared import ytdlp
+
+    ytdlp.delete_cookies()
+    return jsonify({"ok": True, **ytdlp.cookies_status()})
+
+
 # ---- İstifadəçi tətbiqi (/app, Android APK) ----
 @app.route("/api/userapp", methods=["GET", "POST"])
 @login_required

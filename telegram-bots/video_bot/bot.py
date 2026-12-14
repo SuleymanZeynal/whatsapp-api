@@ -34,7 +34,7 @@ from shared.db import (
     run_bot,
 )
 from shared.ffmpeg import ffmpeg_location
-from shared.ytdlp import DENO_INSTALL_HINT, apply_js_runtimes, js_runtimes
+from shared.ytdlp import DENO_INSTALL_HINT, apply_js_runtimes, explain, js_runtimes
 from shared.utils import (
     MAX_FILE_SIZE,
     clean_error,
@@ -52,7 +52,6 @@ logging.basicConfig(
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logger = logging.getLogger("video_bot")
 
-COOKIES_FILE = os.environ.get("COOKIES_FILE")
 
 # TikTok bot qorumasını tez-tez dəyişir: bəzən yt-dlp-nin seçdiyi brauzer
 # "barmaq izini" bloklayır ("Unexpected response from webpage request").
@@ -141,9 +140,6 @@ def download_video(url: str, out_dir: str, meta: dict = None, for_app: bool = Fa
         )
     elif platform == "instagram":
         ydl_opts["format"] = "b[ext=mp4]/b" + ("/bv*+ba" if ffmpeg else "")
-
-    if COOKIES_FILE and os.path.exists(COOKIES_FILE):
-        ydl_opts["cookiefile"] = COOKIES_FILE
 
     if meta is not None:
         ydl_opts["_meta"] = meta
@@ -242,7 +238,8 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                 return
             logger.exception("Yükləmə xətası")
             message = report_error("video_bot", update, "Video yüklənir", exc)
-            await status.edit_text(f"❌ Xəta: {message[:200]}")
+            nice = explain("video_bot", message)
+            await status.edit_text(f"❌ {nice}" if nice else f"❌ Xəta: {message[:200]}")
 
 
 def main() -> None:
