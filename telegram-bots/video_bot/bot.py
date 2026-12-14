@@ -15,7 +15,7 @@ import uuid
 
 import yt_dlp
 from yt_dlp.networking.impersonate import ImpersonateTarget
-from telegram import Update
+from telegram import BotCommand, Update
 from telegram.constants import ChatAction
 from telegram.ext import (
     CommandHandler,
@@ -96,14 +96,14 @@ def _token():
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text(
-        "🎬 Salam! Mən video yükləyici botam.\n\n"
-        "Mənə bir video linki göndər:\n"
+        "🎬 Hi! I'm a video downloader bot.\n\n"
+        "Send me a video link:\n"
         "• YouTube\n"
-        "• TikTok (logosuz ✨)\n"
+        "• TikTok (no watermark ✨)\n"
         "• Instagram\n"
-        "• Twitter / X və 1000+ sayt\n\n"
-        "Videonu yükləyib sənə göndərəcəyəm.\n\n"
-        f"💡 İstənilən söhbətdə: @{context.bot.username} <link> — video birbaşa ora göndərilir."
+        "• Twitter / X and 1000+ other sites\n\n"
+        "I'll download the video and send it to you.\n\n"
+        f"💡 In any chat: @{context.bot.username} <link> — the video is sent right there."
         + referral.welcome_line("video_bot")
     )
 
@@ -204,7 +204,7 @@ def _run_ytdlp(url: str, ydl_opts: dict) -> str:
 async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     url = extract_url(update.message.text)
     if not url:
-        await update.message.reply_text("🤔 Bu link kimi görünmür. Düzgün video linki göndər.")
+        await update.message.reply_text("🤔 That doesn't look like a link. Send a valid video link.")
         return
 
     if not await referral.gate(update, context):
@@ -217,12 +217,12 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         try:
             send = {"video": update.message.reply_video, "animation": update.message.reply_animation,
                     "document": update.message.reply_document}[cached["kind"]]
-            await send(cached["file_id"], caption="✅ Buyur, videon hazırdır!")
+            await send(cached["file_id"], caption="✅ Here's your video!")
             return
         except Exception:  # noqa: BLE001 — file_id köhnəlib, yenidən yüklə
             inline.cache_drop("video_bot", url)
 
-    status = await update.message.reply_text("⏳ Yüklənir...")
+    status = await update.message.reply_text("⏳ Downloading...")
     await context.bot.send_chat_action(
         chat_id=update.effective_chat.id, action=ChatAction.UPLOAD_VIDEO
     )
@@ -233,22 +233,22 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 
             if not file_path or not os.path.exists(file_path):
                 referral.refund("video_bot", uid)
-                await status.edit_text("❌ Video tapılmadı və ya yüklənə bilmədi.")
+                await status.edit_text("❌ The video wasn't found or couldn't be downloaded.")
                 return
 
             size = os.path.getsize(file_path)
             if size > MAX_FILE_SIZE:
                 referral.refund("video_bot", uid)
                 await status.edit_text(
-                    f"⚠️ Video çox böyükdür ({human_size(size)}), 50 MB limitini aşır."
+                    f"⚠️ The video is too large ({human_size(size)}) — it exceeds the 50 MB limit."
                 )
                 return
 
-            await status.edit_text("📤 Göndərilir...")
+            await status.edit_text("📤 Sending...")
             with open(file_path, "rb") as video_file:
                 sent = await update.message.reply_video(
                     video=video_file,
-                    caption="✅ Buyur, videon hazırdır!",
+                    caption="✅ Here's your video!",
                     supports_streaming=True,
                 )
             inline.cache_put("video_bot", url, *inline.sent_media(sent))
@@ -261,7 +261,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             logger.exception("Yükləmə xətası")
             message = report_error("video_bot", update, "Video yüklənir", exc)
             nice = explain("video_bot", message)
-            await status.edit_text(f"❌ {nice}" if nice else f"❌ Xəta: {message[:200]}")
+            await status.edit_text(f"❌ {nice}" if nice else f"❌ Error: {message[:200]}")
 
 
 # ---------------------------------------------------------------------------
@@ -271,7 +271,7 @@ def inline_target(query: str):
     url = extract_url(query)
     if not url:
         return None
-    return inline.Target(url, "🎬 Videonu göndər", url)
+    return inline.Target(url, "🎬 Send the video", url)
 
 
 async def inline_produce(context, user_id: int, target):
@@ -279,16 +279,21 @@ async def inline_produce(context, user_id: int, target):
     with tempfile.TemporaryDirectory() as tmp_dir:
         file_path = await run_blocking(download_video, target.key, tmp_dir, meta)
         if not file_path or not os.path.exists(file_path):
-            raise ValueError("Video tapılmadı və ya yüklənə bilmədi.")
+            raise ValueError("The video wasn't found or couldn't be downloaded.")
         size = os.path.getsize(file_path)
         if size > MAX_FILE_SIZE:
-            raise ValueError(f"Video çox böyükdür ({human_size(size)}), 50 MB limitini aşır.")
+            raise ValueError(f"The video is too large ({human_size(size)}) — it exceeds the 50 MB limit.")
         caption = (meta.get("title") or "")[:200]
         with open(file_path, "rb") as video_file:
             sent = await context.bot.send_video(user_id, video_file, caption=caption or None,
                                                 supports_streaming=True, disable_notification=True)
     kind, file_id = inline.sent_media(sent)
     return kind, file_id, caption, (user_id, sent.message_id)
+
+
+async def post_init(app) -> None:
+    # Telegram-dakı "/" menyusu
+    await app.bot.set_my_commands([BotCommand("start", "🎬 How to use"), BotCommand("referral", "🎁 Invite friends, raise your limit")])
 
 
 def main() -> None:
@@ -311,13 +316,14 @@ def main() -> None:
 
     # Göndərilən mesajlar da qeyd olunur (paneldə Söhbətlər)
     app = build_application(token, "video_bot")
+    app.post_init = post_init
     # Web panel üçün bütün mesajları qeyd et (əsas məntiqdən əvvəl işləyir)
     app.add_handler(MessageHandler(filters.ALL, make_logger("video_bot")), group=-1)
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler(["referal", "referral", "dost"], referral.cmd_referal))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_link))
     inline.setup(app, "video_bot", parse=inline_target, produce=inline_produce,
-                 hint="Video linkini yaz: @bot https://...", loading="⏳ Video yüklənir")
+                 hint="Type a video link: @bot https://...", loading="⏳ Downloading the video")
     app.add_error_handler(make_error_handler("video_bot"))
     logger.info("🎬 Video bot işə düşdü.")
     run_bot(app, "video_bot")

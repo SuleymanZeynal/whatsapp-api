@@ -26,7 +26,9 @@ DEFAULTS = {
     "avatar_bot": {"on": False, "free": 10, "per_invite": 5, "max_bonus": 50},
     "quiz_bot": {"on": False, "free": 3, "per_invite": 1, "max_bonus": 10},
 }
-UNIT = {"video_bot": "video", "music_bot": "mahnı", "avatar_bot": "yükləmə", "quiz_bot": "test"}
+# Telegram-da (ingiliscə) və paneldə (azərbaycanca) vahidlər
+UNIT = {"video_bot": "videos", "music_bot": "songs", "avatar_bot": "downloads", "quiz_bot": "tests"}
+UNIT_AZ = {"video_bot": "video", "music_bot": "mahnı", "avatar_bot": "yükləmə", "quiz_bot": "test"}
 
 # Gün Bakı vaxtı ilə (UTC+4, yay saatı yoxdur) gecə 00:00-da yenilənir
 _TZ = timezone(timedelta(hours=4))
@@ -250,33 +252,34 @@ def refund(bot: str, user_id: int, amount: int = 1) -> None:
 # ---------------------------------------------------------------------------
 def limit_text(bot: str, user_id: int, bot_username: str) -> str:
     st = status(bot, user_id)
-    unit = UNIT.get(bot, "istifadə")
+    unit = UNIT.get(bot, "uses")
     if st["limit"] is None:  # limit elə bu an söndürülüb / VIP verilib
-        return "Yenidən cəhd et — limitin yeniləndi."
-    lines = [f"⛔ Bugünkü limitin bitdi ({min(st['used'], st['limit'])}/{st['limit']} {unit}). Sabah saat 00:00-da yenilənir."]
+        return "Try again — your limit has been updated."
+    lines = [f"⛔ You've reached today's limit ({min(st['used'], st['limit'])}/{st['limit']} {unit}). "
+             "It resets at 00:00 (Baku time)."]
     if st["bonus"] < st["cap"] and st["per_invite"]:
-        lines.append(f"\n🎁 Dostlarını dəvət et — hər yeni dost üçün gündəlik limitin +{st['per_invite']} artır:\n"
+        lines.append(f"\n🎁 Invite your friends — each new friend raises your daily limit by +{st['per_invite']}:\n"
                      f"{link(bot_username, user_id)}")
     return "\n".join(lines)
 
 
 def referral_text(bot: str, user_id: int, bot_username: str) -> str:
     st = status(bot, user_id)
-    unit = UNIT.get(bot, "istifadə")
-    lines = ["🎁 <b>Dostlarını dəvət et</b>\n", "Sənin linkin:", f"<code>{link(bot_username, user_id)}</code>\n",
-             f"👥 Dəvət etdiyin: <b>{st['invites']}</b> nəfər"]
+    unit = UNIT.get(bot, "uses")
+    lines = ["🎁 <b>Invite your friends</b>\n", "Your link:", f"<code>{link(bot_username, user_id)}</code>\n",
+             f"👥 Friends invited: <b>{st['invites']}</b>"]
     if st["vip"]:
-        lines.append("⭐ Sən VIP-sən — limit yoxdur.")
+        lines.append("⭐ You're a VIP — no limits.")
     elif not st["on"]:
-        lines.append("✅ Hazırda gündəlik limit yoxdur — istədiyin qədər istifadə et.")
+        lines.append("✅ There's no daily limit right now — use it as much as you like.")
     else:
-        lines.append(f"📊 Gündəlik limitin: <b>{st['limit']}</b> {unit} "
-                     f"({st['free']} pulsuz + {st['bonus']} bonus)")
-        lines.append(f"📅 Bu gün qalıb: <b>{st['remaining']}</b>")
+        lines.append(f"📊 Your daily limit: <b>{st['limit']}</b> {unit} "
+                     f"({st['free']} free + {st['bonus']} bonus)")
+        lines.append(f"📅 Left today: <b>{st['remaining']}</b>")
         if st["bonus"] < st["cap"] and st["per_invite"]:
-            lines.append(f"\nHər yeni dost: +{st['per_invite']} {unit}/gün (maksimum +{st['cap']}).")
+            lines.append(f"\nEach new friend: +{st['per_invite']} {unit}/day (up to +{st['cap']}).")
         else:
-            lines.append("\n🏆 Maksimum bonusa çatmısan!")
+            lines.append("\n🏆 You've reached the maximum bonus!")
     return "\n".join(lines)
 
 
@@ -285,8 +288,8 @@ def welcome_line(bot: str) -> str:
     s = settings().get(bot)
     if not s or not s["on"]:
         return ""
-    return (f"\n\n📊 Gündə {s['free']} {UNIT.get(bot, 'istifadə')} pulsuz. "
-            f"🎁 /referal — dost dəvət et, limitin artsın.")
+    return (f"\n\n📊 {s['free']} free {UNIT.get(bot, 'uses')} per day. "
+            f"🎁 /referral — invite friends to raise your limit.")
 
 
 # ---------------------------------------------------------------------------
@@ -416,18 +419,18 @@ def invited_list(bot: str, user_id: int) -> list:
 async def notify_referrer(bot_api, bot: str, referrer_id: int, new_user) -> None:
     """Dəvət edənə xəbər: dostu qoşuldu, limiti artdı."""
     st = status(bot, referrer_id)
-    name = (getattr(new_user, "first_name", None) or "Bir dost").strip()[:40]
-    unit = UNIT.get(bot, "istifadə")
-    text = f"🎉 {name} sənin dəvət linkinlə qoşuldu! (Cəmi dəvət: {st['invites']})"
+    name = (getattr(new_user, "first_name", None) or "A friend").strip()[:40]
+    unit = UNIT.get(bot, "uses")
+    text = f"🎉 {name} joined with your invite link! (Total invites: {st['invites']})"
     prev = min(max(0, st["earned"] - st["per_invite"]) + st["extra"], st["cap"])
     if st["vip"]:
         pass
     elif st["bonus"] <= prev:
-        text += "\n🏆 Sən artıq maksimum bonusdasan."
+        text += "\n🏆 You're already at the maximum bonus."
     elif st["on"]:
-        text += f"\n📊 Gündəlik limitin +{st['bonus'] - prev} artdı, indi: {st['limit']} {unit}."
+        text += f"\n📊 Your daily limit went up by +{st['bonus'] - prev} — now: {st['limit']} {unit}."
     else:
-        text += f"\n🎁 Bonusun: +{st['bonus']} {unit}/gün."
+        text += f"\n🎁 Your bonus: +{st['bonus']} {unit}/day."
     await bot_api.send_message(referrer_id, text)
 
 

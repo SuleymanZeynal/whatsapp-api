@@ -70,17 +70,24 @@ GRACE_OPTIONS = (3, 5, 10, 15)
 TZ = timezone(timedelta(hours=float(os.environ.get("SAFETY_TZ_OFFSET", "4"))))
 EMERGENCY = "112"
 
-B_GO = "🚶 Yola çıxıram"
+B_GO = "🚶 I'm heading out"
 B_SOS = "🆘 SOS"
-B_CONTACTS = "👥 Kontaktlar"
-B_SETTINGS = "⚙️ Tənzimləmələr"
-B_ARRIVED = "✅ Çatdım"
-B_EXTEND = f"⏱ +{EXTEND_MINUTES} dəq"
-B_CANCEL = "❌ Ləğv et"
-B_LOCATION = "📍 Lokasiyamı göndər"
-B_OK = "✅ Mən yaxşıyam"
-B_BACK = "↩️ Geri"
-BUTTONS = {B_GO, B_SOS, B_CONTACTS, B_SETTINGS, B_ARRIVED, B_EXTEND, B_CANCEL, B_LOCATION, B_OK, B_BACK}
+B_CONTACTS = "👥 Contacts"
+B_SETTINGS = "⚙️ Settings"
+B_ARRIVED = "✅ I've arrived"
+B_EXTEND = f"⏱ +{EXTEND_MINUTES} min"
+B_CANCEL = "❌ Cancel"
+B_LOCATION = "📍 Send my location"
+B_OK = "✅ I'm OK"
+B_BACK = "↩️ Back"
+# Köhnə (azərbaycanca) klaviaturası hələ ekranda qalan istifadəçilər üçün
+LEGACY_BUTTONS = {
+    "🚶 Yola çıxıram": B_GO, "👥 Kontaktlar": B_CONTACTS, "⚙️ Tənzimləmələr": B_SETTINGS,
+    "✅ Çatdım": B_ARRIVED, f"⏱ +{EXTEND_MINUTES} dəq": B_EXTEND, "❌ Ləğv et": B_CANCEL,
+    "✅ Mən yaxşıyam": B_OK, "↩️ Geri": B_BACK,
+}
+BUTTONS = {B_GO, B_SOS, B_CONTACTS, B_SETTINGS, B_ARRIVED, B_EXTEND, B_CANCEL, B_LOCATION, B_OK, B_BACK,
+           *LEGACY_BUTTONS}
 
 MAIN_KB = ReplyKeyboardMarkup([[B_GO, B_SOS], [B_CONTACTS, B_SETTINGS]], resize_keyboard=True, is_persistent=True)
 TRIP_KB = ReplyKeyboardMarkup(
@@ -91,22 +98,22 @@ ALARM_KB = ReplyKeyboardMarkup(
     [[KeyboardButton(B_LOCATION, request_location=True)], [B_OK]], resize_keyboard=True, is_persistent=True
 )
 HOME_KB = ReplyKeyboardMarkup(
-    [[KeyboardButton("📍 Hazırkı yerimi göndər", request_location=True)], [B_BACK]], resize_keyboard=True
+    [[KeyboardButton("📍 Send my current location", request_location=True)], [B_BACK]], resize_keyboard=True
 )
 
 HELP_TEXT = (
-    "🛡 Necə işləyirəm:\n\n"
-    f"1️⃣ {B_CONTACTS} — ailəni və ya dostlarını əlavə et (onlar dəvət linkini açmalıdır)\n"
-    f"2️⃣ {B_GO} — nə qədər vaxta çatacağını seç və canlı lokasiyanı paylaş\n"
-    f"3️⃣ Çatanda «{B_ARRIVED}» bas\n\n"
-    "⏰ Vaxtında çatmasan, əvvəl səndən soruşuram. Cavab verməsən, kontaktlarına "
-    "son lokasiyanla birlikdə xəbər verirəm.\n"
-    "🧍 Uzun müddət eyni yerdə dayansan da soruşuram.\n"
-    "🆘 SOS — kontaktlarına dərhal xəbər.\n"
-    "🤫 Gizli SOS sözü — kimsə telefonuna baxanda belə gizlicə kömək çağır "
+    "🛡 How I work:\n\n"
+    f"1️⃣ {B_CONTACTS} — add family or friends (they need to open the invite link)\n"
+    f"2️⃣ {B_GO} — choose how long it will take you and share your live location\n"
+    f"3️⃣ When you get there, tap «{B_ARRIVED}»\n\n"
+    "⏰ If you don't arrive on time, I ask you first. If you don't answer, I alert your contacts "
+    "with your last location.\n"
+    "🧍 I also check on you if you stay in one place for a long time.\n"
+    "🆘 SOS — alerts your contacts immediately.\n"
+    "🤫 Secret SOS word — call for help silently, even when someone is looking at your phone "
     f"({B_SETTINGS}).\n"
-    "🏠 Evini təyin etsən, evə çatanda səfər özü bitir.\n\n"
-    f"⚠️ Bu bot təcili yardım xidməti deyil. Real təhlükədə {EMERGENCY}-yə zəng et."
+    "🏠 If you set your home, the trip ends automatically when you get home.\n\n"
+    f"⚠️ This bot is not an emergency service. If you are in real danger, call {EMERGENCY}."
 )
 
 
@@ -125,10 +132,10 @@ def hm(ts) -> str:
 def ago(ts) -> str:
     sec = max(0, time.time() - ts)
     if sec < 60:
-        return "indicə"
+        return "just now"
     if sec < 3600:
-        return f"{int(sec // 60)} dəq əvvəl"
-    return f"{int(sec // 3600)} saat əvvəl"
+        return f"{int(sec // 60)} min ago"
+    return f"{int(sec // 3600)} h ago"
 
 
 def az_lower(text: str) -> str:
@@ -141,12 +148,12 @@ def normalize(text: str) -> str:
 
 
 def parse_minutes(text: str):
-    """'25', '25 dəq', '1 saat', '1.5 saat' -> dəqiqə (tanınmasa None)."""
-    m = re.fullmatch(r"\s*(\d+(?:[.,]\d+)?)\s*(d(?:ə|e)q\w*|min\w*|saat|s|h)?\s*", az_lower(text))
+    """'25', '25 min', '1 hour', '1.5 h' (həm də '25 dəq', '1 saat') -> dəqiqə (tanınmasa None)."""
+    m = re.fullmatch(r"\s*(\d+(?:[.,]\d+)?)\s*(d(?:ə|e)q\w*|min\w*|saat|hours?|hrs?|s|h)?\s*", az_lower(text))
     if not m:
         return None
     value = float(m.group(1).replace(",", "."))
-    if m.group(2) in ("saat", "s", "h"):
+    if m.group(2) in ("saat", "s", "h", "hour", "hours", "hr", "hrs"):
         value *= 60
     minutes = round(value)
     return minutes if 1 <= minutes <= MAX_MINUTES else None
@@ -170,8 +177,8 @@ def name_of(user_id: int) -> str:
 
 def contact_buttons(owner_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("🗺 Yol və son lokasiya", callback_data=f"c:where:{owner_id}")],
-        [InlineKeyboardButton("✅ Əlaqə saxladım, təhlükəsizdir", callback_data=f"c:safe:{owner_id}")],
+        [InlineKeyboardButton("🗺 Route and last location", callback_data=f"c:where:{owner_id}")],
+        [InlineKeyboardButton("✅ I reached them, they're safe", callback_data=f"c:safe:{owner_id}")],
     ])
 
 
@@ -213,11 +220,11 @@ def route_caption(trip: dict, pts: list) -> str:
     name = name_of(trip["user_id"])
     seen = trip.get("last_loc_at") or pts[-1]["ts"]
     if len(pts) == 1:
-        return f"🗺 {name} — son yeri\n🔴 {hm(seen)} ({ago(seen)})"
+        return f"🗺 {name} — last location\n🔴 {hm(seen)} ({ago(seen)})"
     km = store.route_length_m(pts) / 1000
-    return (f"🗺 {name} — keçdiyi yol\n"
-            f"🟢 Başlanğıc: {hm(pts[0]['ts'])}\n"
-            f"🔴 Son yer: {hm(seen)} ({ago(seen)})\n"
+    return (f"🗺 {name} — route travelled\n"
+            f"🟢 Start: {hm(pts[0]['ts'])}\n"
+            f"🔴 Last location: {hm(seen)} ({ago(seen)})\n"
             f"📏 {km:.1f} km")
 
 
@@ -268,26 +275,26 @@ async def begin_trip(bot, user_id: int, minutes: int) -> None:
         if old["silent"]:
             await notify_contacts(
                 bot, user_id,
-                f"ℹ️ {name_of(user_id)} botda yeni səfərə başladı. Gizli SOS-dan sonra onunla "
-                "əlaqə saxladığınıza əmin olun.",
+                f"ℹ️ {name_of(user_id)} started a new trip in the bot. Please make sure you have "
+                "reached them after the secret SOS.",
             )
     trip = store.start_trip(user_id, minutes)
     prof = store.get_user(user_id)
     if prof.get("notify_trip"):
         await notify_contacts(
             bot, user_id,
-            f"🚶 {name_of(user_id)} yola çıxdı. Təxmini çatma vaxtı: {hm(trip['deadline'])}. "
-            "Çatanda xəbər verəcəyəm.",
+            f"🚶 {name_of(user_id)} is heading out. Expected arrival: {hm(trip['deadline'])}. "
+            "I'll let you know when they arrive.",
             quiet=True,
         )
-    home = "\n🏠 Evə çatanda səfər özü bitəcək." if prof.get("home_lat") is not None else ""
+    home = "\n🏠 The trip will end automatically when you get home." if prof.get("home_lat") is not None else ""
     await tell_user(
         bot, user_id,
-        f"✅ Səfər başladı!\n⏰ Çatma vaxtı: {hm(trip['deadline'])} ({minutes} dəq){home}\n\n"
-        "📍 İndi canlı lokasiyanı paylaş:\n"
-        "📎 → Lokasiya → «Canlı lokasiyanı paylaş» (1 saat və ya 8 saat).\n"
-        "Bu məcburi deyil, amma təhlükə olsa yaxınların səni harada axtaracağını bilsin.\n\n"
-        f"Çatanda «{B_ARRIVED}» bas.",
+        f"✅ Trip started!\n⏰ Arrive by: {hm(trip['deadline'])} ({minutes} min){home}\n\n"
+        "📍 Now share your live location:\n"
+        "📎 → Location → «Share My Live Location» (1 hour or 8 hours).\n"
+        "It's optional, but if something happens your loved ones will know where to look for you.\n\n"
+        f"When you get there, tap «{B_ARRIVED}».",
         reply_markup=TRIP_KB,
     )
 
@@ -296,41 +303,41 @@ async def warn(bot, trip: dict, reason: str) -> None:
     """Vaxt bitdi və ya tərpənmir — əvvəlcə istifadəçinin özündən soruşulur."""
     store.update_trip(trip["id"], status="warned", warned_at=time.time(), reason=reason)
     grace = store.get_user(trip["user_id"]).get("grace_min") or 5
-    tail = f"\n\n{grace} dəqiqə ərzində cavab verməsən, kontaktlarına xəbər verəcəyəm."
+    tail = f"\n\nIf you don't answer within {grace} minutes, I'll alert your contacts."
     if reason == "still":
         minutes = int((time.time() - trip["moved_at"]) // 60)
-        text = (f"🤔 {minutes} dəqiqədir yerindən tərpənmirsən (və ya canlı lokasiya dayanıb). "
-                "Hər şey qaydasındadır?" + tail)
-        rows = [[InlineKeyboardButton("👍 Yaxşıyam, davam edirəm", callback_data="fine")]]
+        text = (f"🤔 You haven't moved for {minutes} minutes (or your live location stopped). "
+                "Is everything OK?" + tail)
+        rows = [[InlineKeyboardButton("👍 I'm fine, carrying on", callback_data="fine")]]
     else:
-        text = f"⏰ Çatma vaxtın ({hm(trip['deadline'])}) keçdi. Hər şey qaydasındadır?" + tail
-        rows = [[InlineKeyboardButton(f"⏱ Daha {EXTEND_MINUTES} dəqiqə lazımdır", callback_data="ext")]]
+        text = f"⏰ Your arrival time ({hm(trip['deadline'])}) has passed. Is everything OK?" + tail
+        rows = [[InlineKeyboardButton(f"⏱ I need {EXTEND_MINUTES} more minutes", callback_data="ext")]]
     rows.insert(0, [InlineKeyboardButton(B_ARRIVED, callback_data="fin")])
-    rows.append([InlineKeyboardButton("🆘 Kömək lazımdır", callback_data="sos")])
+    rows.append([InlineKeyboardButton("🆘 I need help", callback_data="sos")])
     await tell_user(bot, trip["user_id"], text, reply_markup=InlineKeyboardMarkup(rows))
 
 
 def _alert_text(name: str, trip: dict, reason: str) -> str:
     if reason == "sos":
-        head = f"🆘 {name} SOS düyməsini basdı — köməyə ehtiyacı ola bilər!"
+        head = f"🆘 {name} pressed the SOS button — they may need help!"
     elif reason == "duress":
-        head = (f"🚨 {name} GİZLİ SOS siqnalı göndərdi!\n\n"
-                "O, açıq danışa bilməyəcəyi vəziyyətdə ola bilər. Zəng etməzdən əvvəl düşün — "
-                "bəlkə yazmaq daha təhlükəsizdir.")
+        head = (f"🚨 {name} sent a SECRET SOS signal!\n\n"
+                "They may be in a situation where they can't talk openly. Think before calling — "
+                "texting may be safer.")
     elif reason == "still":
         minutes = int((time.time() - trip["moved_at"]) // 60)
-        head = (f"🚨 {name} {minutes} dəqiqədir yerindən tərpənmir və cavab vermir!\n\n"
-                f"🚶 Yola çıxıb: {hm(trip['started'])}")
+        head = (f"🚨 {name} hasn't moved for {minutes} minutes and isn't responding!\n\n"
+                f"🚶 Set off at: {hm(trip['started'])}")
     else:
-        head = (f"🚨 {name} vaxtında çatmadı və cavab vermir!\n\n"
-                f"🚶 Yola çıxıb: {hm(trip['started'])}\n⏰ Çatmalı idi: {hm(trip['deadline'])}")
+        head = (f"🚨 {name} didn't arrive on time and isn't responding!\n\n"
+                f"🚶 Set off at: {hm(trip['started'])}\n⏰ Was due at: {hm(trip['deadline'])}")
     if trip.get("last_lat") is not None:
-        place = f"📍 Son lokasiya: {ago(trip['last_loc_at'])} (aşağıda)"
+        place = f"📍 Last location: {ago(trip['last_loc_at'])} (below)"
         if ROUTE_MAPS and len(store.points(trip["id"])) > 1:
-            place += "\n🗺 Keçdiyi yolun xəritəsi də göndərilir."
+            place += "\n🗺 A map of the route is being sent too."
     else:
-        place = "📍 Lokasiya məlum deyil — paylaşmayıb. Gələn kimi göndərəcəyəm."
-    return f"{head}\n\n{place}\n\nTəhlükə varsa {EMERGENCY}-yə zəng et."
+        place = "📍 Location unknown — they didn't share it. I'll send it as soon as it arrives."
+    return f"{head}\n\n{place}\n\nIf there is danger, call {EMERGENCY}."
 
 
 async def raise_alarm(bot, user_id: int, reason: str, trip=None, silent=False) -> None:
@@ -361,15 +368,15 @@ async def raise_alarm(bot, user_id: int, reason: str, trip=None, silent=False) -
     if silent:
         return
     if delivered:
-        text = f"🚨 Kontaktlarına xəbər verdim: {', '.join(delivered)}."
+        text = f"🚨 I alerted your contacts: {', '.join(delivered)}."
     else:
-        text = "⚠️ Heç bir kontakta xəbər verə bilmədim!"
+        text = "⚠️ I couldn't alert any of your contacts!"
         if not failed:
-            text += f" Kontaktın yoxdur ({B_CONTACTS})."
+            text += f" You have no contacts ({B_CONTACTS})."
     if failed:
-        text += f"\n⚠️ Çatmadı: {', '.join(failed)} (botu bloklayıb və ya silib)."
-    text += (f"\n\nTəhlükədəsənsə dərhal {EMERGENCY}-yə zəng et.\n"
-             f"📍 Lokasiyanı göndər ki, səni tapsınlar. Yaxşısansa «{B_OK}» bas.")
+        text += f"\n⚠️ Not delivered: {', '.join(failed)} (blocked or deleted the bot)."
+    text += (f"\n\nIf you are in danger, call {EMERGENCY} right now.\n"
+             f"📍 Send your location so they can find you. If you're OK, tap «{B_OK}».")
     await tell_user(bot, user_id, text, reply_markup=ALARM_KB)
 
 
@@ -381,47 +388,47 @@ async def resolve_alarm(bot, trip: dict, by_contact=None, keep_going=False) -> N
         now = time.time()
         store.update_trip(trip["id"], status="active", reason=None, alarm_at=None, warned_at=None,
                           deadline=now + EXTEND_MINUTES * 60, moved_at=now)
-        text = f"✅ {name} cavab verdi — yaxşıdır, yola davam edir."
+        text = f"✅ {name} responded — they're fine and carrying on."
     else:
         store.end_trip(trip["id"])
-        text = (f"✅ {name_of(by_contact)} {name} ilə əlaqə saxladı — təhlükəsizdir."
-                if by_contact else f"✅ {name} təhlükəsizdir — özü təsdiqlədi.")
+        text = (f"✅ {name_of(by_contact)} reached {name} — they're safe."
+                if by_contact else f"✅ {name} is safe — they confirmed it themselves.")
     await notify_contacts(bot, owner, text, skip=by_contact)
     if by_contact and not trip["silent"]:
-        await tell_user(bot, owner, f"✅ {name_of(by_contact)} həyəcanı dayandırdı.", reply_markup=MAIN_KB)
+        await tell_user(bot, owner, f"✅ {name_of(by_contact)} stopped the alert.", reply_markup=MAIN_KB)
 
 
 async def finish(bot, user_id: int, how: str = "arrived") -> None:
     trip = visible_trip(user_id)
     if not trip:
-        await tell_user(bot, user_id, "Hazırda aktiv səfər yoxdur.", reply_markup=MAIN_KB)
+        await tell_user(bot, user_id, "You have no active trip right now.", reply_markup=MAIN_KB)
         return
     if trip["status"] == "alarm":
         await resolve_alarm(bot, trip)
-        await tell_user(bot, user_id, "✅ Çox şükür! Kontaktlarına yaxşı olduğunu yazdım.", reply_markup=MAIN_KB)
+        await tell_user(bot, user_id, "✅ Thank goodness! I told your contacts you're OK.", reply_markup=MAIN_KB)
         return
     store.end_trip(trip["id"], "cancelled" if how == "cancel" else "done")
     notify = store.get_user(user_id).get("notify_trip")
     if how == "cancel":
         if notify:
-            await notify_contacts(bot, user_id, f"ℹ️ {name_of(user_id)} səfəri ləğv etdi.", quiet=True)
-        await tell_user(bot, user_id, "Səfər ləğv edildi.", reply_markup=MAIN_KB)
+            await notify_contacts(bot, user_id, f"ℹ️ {name_of(user_id)} cancelled the trip.", quiet=True)
+        await tell_user(bot, user_id, "Trip cancelled.", reply_markup=MAIN_KB)
         return
-    where = "evə " if how == "home" else ""
+    where = " home" if how == "home" else ""
     if notify:
-        await notify_contacts(bot, user_id, f"✅ {name_of(user_id)} təhlükəsiz {where}çatdı ({hm(time.time())}).",
+        await notify_contacts(bot, user_id, f"✅ {name_of(user_id)} arrived{where} safely ({hm(time.time())}).",
                               quiet=True)
-    text = ("🏠 Evə çatdın — səfər avtomatik bitdi. ✅" if how == "home"
-            else "✅ Afərin, təhlükəsiz çatdın! Səfər bitdi.")
+    text = ("🏠 You're home — the trip ended automatically. ✅" if how == "home"
+            else "✅ Well done, you arrived safely! Trip ended.")
     if trip["live"]:
-        text += "\nCanlı lokasiya paylaşımını dayandıra bilərsən."
+        text += "\nYou can stop sharing your live location now."
     await tell_user(bot, user_id, text, reply_markup=MAIN_KB)
 
 
 async def extend(bot, user_id: int) -> None:
     trip = visible_trip(user_id)
     if not trip:
-        await tell_user(bot, user_id, "Hazırda aktiv səfər yoxdur.", reply_markup=MAIN_KB)
+        await tell_user(bot, user_id, "You have no active trip right now.", reply_markup=MAIN_KB)
         return
     if trip["status"] == "alarm":
         await resolve_alarm(bot, trip, keep_going=True)
@@ -430,14 +437,14 @@ async def extend(bot, user_id: int) -> None:
         store.update_trip(trip["id"], status="active", warned_at=None, moved_at=now,
                           deadline=max(trip["deadline"], now) + EXTEND_MINUTES * 60)
     trip = store.get_trip(trip["id"])
-    await tell_user(bot, user_id, f"⏱ Vaxt uzadıldı. Yeni çatma vaxtı: {hm(trip['deadline'])}",
+    await tell_user(bot, user_id, f"⏱ Time extended. New arrival time: {hm(trip['deadline'])}",
                     reply_markup=TRIP_KB)
 
 
 async def sos(bot, user_id: int) -> None:
     trip = store.active_trip(user_id)
     if trip and trip["status"] == "alarm" and not trip["silent"] and time.time() - trip["alarm_at"] < 30:
-        await tell_user(bot, user_id, "🆘 Kontaktlarına artıq xəbər verilib. Lokasiyanı göndər.",
+        await tell_user(bot, user_id, "🆘 Your contacts have already been alerted. Send your location.",
                         reply_markup=ALARM_KB)
         return
     await raise_alarm(bot, user_id, "sos", trip=trip)
@@ -445,7 +452,7 @@ async def sos(bot, user_id: int) -> None:
 
 async def duress(bot, user_id: int) -> None:
     """Gizli SOS sözü: istifadəçiyə adi cavab, kontaktlara həyəcan."""
-    await tell_user(bot, user_id, "✅ Yaxşı, qeyd etdim.", reply_markup=MAIN_KB)
+    await tell_user(bot, user_id, "✅ OK, noted.", reply_markup=MAIN_KB)
     await raise_alarm(bot, user_id, "duress", silent=True)
 
 
@@ -460,9 +467,9 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await show_invite(update, payload[2:])
         return
     await update.message.reply_text(
-        f"🛡 Salam, {user.first_name}! Mən «Evə çatdım» botuyam.\n"
-        "Gecə evə qayıdanda, taksiyə minəndə və ya tək yola çıxanda yaxınların "
-        "rahat olsun deyə səni izləyirəm.\n\n" + HELP_TEXT,
+        f"🛡 Hi, {user.first_name}! I'm the «Home Safe» bot.\n"
+        "When you're heading home at night, taking a taxi or travelling alone, I keep an eye on you "
+        "so your loved ones can relax.\n\n" + HELP_TEXT,
         reply_markup=keyboard_for(visible_trip(user.id)),
     )
 
@@ -475,19 +482,19 @@ async def cmd_go(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     uid = update.effective_user.id
     trip = visible_trip(uid)
     if trip:
-        state = "🚨 Həyəcan aktivdir" if trip["status"] == "alarm" else f"⏰ Çatma vaxtı: {hm(trip['deadline'])}"
-        await update.message.reply_text(f"Artıq aktiv səfərin var.\n{state}", reply_markup=keyboard_for(trip))
+        state = "🚨 Alert is active" if trip["status"] == "alarm" else f"⏰ Arrive by: {hm(trip['deadline'])}"
+        await update.message.reply_text(f"You already have an active trip.\n{state}", reply_markup=keyboard_for(trip))
         return
     warning = ""
     if not store.contacts(uid):
-        warning = (f"⚠️ Hələ heç bir kontaktın yoxdur — təhlükə olsa xəbər verəcəyim adam yoxdur. "
-                   f"Əvvəlcə «{B_CONTACTS}» bölməsindən əlavə et.\n\n")
+        warning = (f"⚠️ You don't have any contacts yet — there's nobody for me to alert if something happens. "
+                   f"Add someone in «{B_CONTACTS}» first.\n\n")
     options = (10, 15, 20, 30, 45, 60, 90, 120)
-    rows = [[InlineKeyboardButton(f"{m} dəq", callback_data=f"go:{m}") for m in options[i:i + 4]]
+    rows = [[InlineKeyboardButton(f"{m} min", callback_data=f"go:{m}") for m in options[i:i + 4]]
             for i in (0, 4)]
     context.user_data["await"] = "minutes"
     await update.message.reply_text(
-        warning + "⏰ Nə qədər vaxta çatacaqsan?\nSeç və ya dəqiqəni yaz (məs: 25 və ya 1.5 saat).",
+        warning + "⏰ How long will it take you to get there?\nPick one or type the minutes (e.g. 25 or 1.5 hours).",
         reply_markup=InlineKeyboardMarkup(rows),
     )
 
@@ -504,17 +511,17 @@ async def cmd_sos(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 def contacts_view(user_id: int):
     mine = store.contacts(user_id)
     guarding = store.protecting(user_id)
-    lines = [f"👥 Təhlükəsizlik kontaktların ({len(mine)}/{store.MAX_CONTACTS}):"]
-    lines += [f"{i}. {store.display_name(c)}" for i, c in enumerate(mine, 1)] or ["Hələ heç kim yoxdur."]
-    lines.append("\nTəhlükə olanda (vaxtında çatmasan, SOS bassan) bu adamlara son lokasiyanla "
-                 "birlikdə xəbər verirəm. Kontaktlar səni yalnız həyəcan zamanı görə bilir.")
+    lines = [f"👥 Your safety contacts ({len(mine)}/{store.MAX_CONTACTS}):"]
+    lines += [f"{i}. {store.display_name(c)}" for i, c in enumerate(mine, 1)] or ["Nobody yet."]
+    lines.append("\nWhen something is wrong (you don't arrive on time, you press SOS) I alert these people "
+                 "with your last location. Contacts can only see you during an alert.")
     if guarding:
-        lines.append("\n🛡 Sən bu adamların kontaktısan: " + ", ".join(store.display_name(g) for g in guarding))
-    rows = [[InlineKeyboardButton(f"❌ {store.display_name(c)} — sil", callback_data=f"rm:{c['user_id']}")]
+        lines.append("\n🛡 You are a contact for: " + ", ".join(store.display_name(g) for g in guarding))
+    rows = [[InlineKeyboardButton(f"❌ Remove {store.display_name(c)}", callback_data=f"rm:{c['user_id']}")]
             for c in mine]
     if len(mine) < store.MAX_CONTACTS:
-        rows.append([InlineKeyboardButton("➕ Kontakt əlavə et", callback_data="inv")])
-    rows += [[InlineKeyboardButton(f"🚪 {store.display_name(g)} — kontaktlıqdan çıx",
+        rows.append([InlineKeyboardButton("➕ Add a contact", callback_data="inv")])
+    rows += [[InlineKeyboardButton(f"🚪 Stop being {store.display_name(g)}'s contact",
                                    callback_data=f"leave:{g['user_id']}")] for g in guarding]
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
@@ -530,22 +537,22 @@ async def show_invite(update: Update, code: str) -> None:
     kb = keyboard_for(visible_trip(me.id))
     if owner is None:
         await update.message.reply_text(
-            "❌ Bu dəvət linki etibarsızdır və ya vaxtı bitib. Dostundan yeni link istə.", reply_markup=kb)
+            "❌ This invite link is invalid or has expired. Ask your friend for a new one.", reply_markup=kb)
     elif owner == me.id:
         await update.message.reply_text(
-            "Bu sənin öz dəvət linkindir 🙂 Onu kontakt etmək istədiyin adama göndər.", reply_markup=kb)
+            "This is your own invite link 🙂 Send it to the person you want as a contact.", reply_markup=kb)
     elif store.is_contact(owner, me.id):
-        await update.message.reply_text(f"Sən artıq {name_of(owner)}-in kontaktısan ✅", reply_markup=kb)
+        await update.message.reply_text(f"You are already {name_of(owner)}'s contact ✅", reply_markup=kb)
     else:
         name = name_of(owner)
         await update.message.reply_text(
-            f"🛡 {name} səni təhlükəsizlik kontaktı kimi əlavə etmək istəyir.\n\n"
-            f"Bu nə deməkdir: {name} yola çıxıb vaxtında çatmasa, cavab verməsə və ya SOS bassa, "
-            "sənə son lokasiyası ilə birlikdə xəbər verəcəyəm. Başqa vaxt onun harada olduğunu görmürsən.\n\n"
-            "Qəbul edirsən?",
+            f"🛡 {name} wants to add you as a safety contact.\n\n"
+            f"What this means: if {name} sets off and doesn't arrive on time, doesn't respond or presses SOS, "
+            "I'll alert you with their last location. At other times you can't see where they are.\n\n"
+            "Do you accept?",
             reply_markup=InlineKeyboardMarkup([[
-                InlineKeyboardButton("✅ Qəbul edirəm", callback_data=f"iy:{code}"),
-                InlineKeyboardButton("❌ Yox", callback_data=f"in:{code}"),
+                InlineKeyboardButton("✅ I accept", callback_data=f"iy:{code}"),
+                InlineKeyboardButton("❌ No", callback_data=f"in:{code}"),
             ]]),
         )
 
@@ -558,22 +565,22 @@ def settings_view(user_id: int):
     notify = bool(prof.get("notify_trip"))
     grace = prof.get("grace_min") or 5
     text = (
-        "⚙️ Tənzimləmələr\n\n"
-        f"🏠 Ev: {'✅ təyin edilib' if home else '— yoxdur'}\n"
-        "Evə çatanda səfər özü bitir.\n\n"
-        f"🤫 Gizli SOS sözü: {'✅ təyin edilib' if word else '— yoxdur'}\n"
-        "Təhlükədə olanda bu sözü bota yazsan, bot adi cavab verir («✅ Yaxşı, qeyd etdim»), "
-        "amma kontaktlarına gizlicə həyəcan göndərir. Yanındakı adam heç nə başa düşmür.\n\n"
-        f"🔔 Yola çıxanda və çatanda kontaktlara yaz: {'açıq' if notify else 'bağlı'}\n"
-        f"⏳ Vaxt bitəndən sonra cavab gözləmə: {grace} dəq"
+        "⚙️ Settings\n\n"
+        f"🏠 Home: {'✅ set' if home else '— not set'}\n"
+        "The trip ends automatically when you get home.\n\n"
+        f"🤫 Secret SOS word: {'✅ set' if word else '— not set'}\n"
+        "If you're in danger and send this word to the bot, it replies normally («✅ OK, noted»), "
+        "but secretly alerts your contacts. The person next to you won't notice a thing.\n\n"
+        f"🔔 Notify contacts when I set off and arrive: {'on' if notify else 'off'}\n"
+        f"⏳ Wait for your reply after time is up: {grace} min"
     )
     rows = [
-        [InlineKeyboardButton("🏠 Evi yenilə" if home else "🏠 Evi təyin et", callback_data="s:home")]
-        + ([InlineKeyboardButton("🗑 Evi sil", callback_data="s:homedel")] if home else []),
-        [InlineKeyboardButton("🤫 Sözü dəyiş" if word else "🤫 Gizli söz təyin et", callback_data="s:word")]
-        + ([InlineKeyboardButton("🗑 Sözü sil", callback_data="s:worddel")] if word else []),
-        [InlineKeyboardButton(f"🔔 Bildiriş: {'açıq' if notify else 'bağlı'}", callback_data="s:notify")],
-        [InlineKeyboardButton(f"⏳ Gözləmə: {grace} dəq", callback_data="s:grace")],
+        [InlineKeyboardButton("🏠 Update home" if home else "🏠 Set home", callback_data="s:home")]
+        + ([InlineKeyboardButton("🗑 Remove home", callback_data="s:homedel")] if home else []),
+        [InlineKeyboardButton("🤫 Change word" if word else "🤫 Set secret word", callback_data="s:word")]
+        + ([InlineKeyboardButton("🗑 Remove word", callback_data="s:worddel")] if word else []),
+        [InlineKeyboardButton(f"🔔 Notifications: {'on' if notify else 'off'}", callback_data="s:notify")],
+        [InlineKeyboardButton(f"⏳ Wait time: {grace} min", callback_data="s:grace")],
     ]
     return text, InlineKeyboardMarkup(rows)
 
@@ -588,7 +595,7 @@ async def save_duress_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     word = normalize(raw)
     kb = keyboard_for(visible_trip(update.effective_user.id))
     if len(word) < 3 or len(word) > 40 or raw.strip() in BUTTONS or word.startswith("/"):
-        await update.message.reply_text("Söz 3–40 simvol olmalıdır və düymə adı ola bilməz. Yenidən yaz:")
+        await update.message.reply_text("The word must be 3–40 characters and can't be a button name. Try again:")
         context.user_data["await"] = "word"
         return
     store.update_user(update.effective_user.id, duress_word=word)
@@ -597,8 +604,8 @@ async def save_duress_word(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     except Exception:  # noqa: BLE001
         pass
     await update.message.reply_text(
-        "✅ Gizli söz yadda saxlandı (mesajını sildim). Onu heç kimə demə.\n"
-        "Təhlükədə olanda sadəcə bu sözü bota yaz.",
+        "✅ Secret word saved (I deleted your message). Don't tell anyone.\n"
+        "If you're ever in danger, just send this word to the bot.",
         reply_markup=kb,
     )
 
@@ -619,6 +626,7 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         B_ARRIVED: cmd_arrived, B_OK: cmd_arrived,
     }
     waiting = context.user_data.pop("await", None)
+    text = LEGACY_BUTTONS.get(text, text)
     if text in routes:
         await routes[text](update, context)
     elif text == B_EXTEND:
@@ -626,17 +634,17 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     elif text == B_CANCEL:
         await finish(context.bot, user.id, "cancel")
     elif text == B_BACK:
-        await update.message.reply_text("Yaxşı.", reply_markup=keyboard_for(visible_trip(user.id)))
+        await update.message.reply_text("OK.", reply_markup=keyboard_for(visible_trip(user.id)))
     elif waiting == "word":
         await save_duress_word(update, context)
     elif waiting == "minutes" and parse_minutes(text):
         await begin_trip(context.bot, user.id, parse_minutes(text))
     elif waiting == "minutes":
         context.user_data["await"] = "minutes"
-        await update.message.reply_text(f"Dəqiqəni rəqəmlə yaz (1–{MAX_MINUTES}), məs: 25")
+        await update.message.reply_text(f"Type the minutes as a number (1–{MAX_MINUTES}), e.g. 25")
     else:
         await update.message.reply_text(
-            "Aşağıdakı düymələrdən istifadə et 👇 (/komek — necə işləyir)",
+            "Use the buttons below 👇 (/help — how it works)",
             reply_markup=keyboard_for(visible_trip(user.id)),
         )
 
@@ -655,14 +663,14 @@ async def on_location(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     if not is_update and context.user_data.get("await") == "home":
         context.user_data.pop("await")
         store.update_user(uid, home_lat=loc.latitude, home_lon=loc.longitude)
-        await tell_user(bot, uid, "🏠 Ev yadda saxlandı. Səfər zamanı evə çatanda səfər özü bitəcək.",
+        await tell_user(bot, uid, "🏠 Home saved. During a trip, the trip will end automatically when you get home.",
                         reply_markup=keyboard_for(visible_trip(uid)))
         return
 
     trip = store.active_trip(uid)
     if not trip:
         if not is_update:
-            await tell_user(bot, uid, f"📍 Lokasiya alındı, amma aktiv səfər yoxdur. «{B_GO}» bas.",
+            await tell_user(bot, uid, f"📍 Location received, but you have no active trip. Tap «{B_GO}».",
                             reply_markup=MAIN_KB)
         return
 
@@ -690,7 +698,7 @@ async def on_location(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     # Həyəcanda: özü göndərdiyi lokasiya dərhal, canlı yeniləmələr 2 dəqiqədə bir kontaktlara gedir
     if trip["status"] == "alarm" and (first or not is_update or now - (trip["last_forward"] or 0) >= FORWARD_EVERY):
         store.update_trip(trip["id"], last_forward=now)
-        await notify_contacts(bot, uid, f"📍 {name_of(uid)} — yeni lokasiya ({hm(now)}):",
+        await notify_contacts(bot, uid, f"📍 {name_of(uid)} — new location ({hm(now)}):",
                               location=(loc.latitude, loc.longitude), quiet=not first)
         if now - (trip["last_map"] or trip["alarm_at"] or now) >= MAP_EVERY:
             store.update_trip(trip["id"], last_map=now)  # təkrar başlamasın deyə dərhal
@@ -699,16 +707,16 @@ async def on_location(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     if is_update:
         return
     if trip["silent"]:
-        await tell_user(bot, uid, "📍 Lokasiya alındı.", reply_markup=MAIN_KB)
+        await tell_user(bot, uid, "📍 Location received.", reply_markup=MAIN_KB)
     elif trip["status"] == "alarm":
-        await tell_user(bot, uid, "📍 Lokasiya kontaktlarına göndərildi.", reply_markup=ALARM_KB)
+        await tell_user(bot, uid, "📍 Location sent to your contacts.", reply_markup=ALARM_KB)
     elif first and loc.live_period:
-        await tell_user(bot, uid, "📍 Canlı lokasiya alındı — izləmə aktivdir ✅", reply_markup=TRIP_KB)
+        await tell_user(bot, uid, "📍 Live location received — tracking is on ✅", reply_markup=TRIP_KB)
     elif first:
-        await tell_user(bot, uid, "📍 Lokasiya alındı. Bu bir dəfəlikdir — canlı lokasiya paylaşsan "
-                                  "(📎 → Lokasiya → Canlı) daha etibarlı olar.", reply_markup=TRIP_KB)
+        await tell_user(bot, uid, "📍 Location received. This is a one-off location — sharing your live location "
+                                  "(📎 → Location → Live) is more reliable.", reply_markup=TRIP_KB)
     else:
-        await tell_user(bot, uid, "📍 Lokasiya yeniləndi.", reply_markup=TRIP_KB)
+        await tell_user(bot, uid, "📍 Location updated.", reply_markup=TRIP_KB)
 
 
 # ---- inline düymələr ----
@@ -739,7 +747,7 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         context.user_data.pop("await", None)
         await drop_buttons()
         if visible_trip(uid):
-            await tell_user(bot, uid, "Artıq aktiv səfərin var.", reply_markup=TRIP_KB)
+            await tell_user(bot, uid, "You already have an active trip.", reply_markup=TRIP_KB)
         else:
             await begin_trip(bot, uid, int(arg))
     elif action in ("fin", "ext", "sos", "fine"):
@@ -754,59 +762,59 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             trip = visible_trip(uid)
             if trip and trip["status"] == "warned":
                 store.update_trip(trip["id"], status="active", warned_at=None, moved_at=time.time())
-            await tell_user(bot, uid, "👍 Yaxşı, izləməyə davam edirəm.", reply_markup=keyboard_for(visible_trip(uid)))
+            await tell_user(bot, uid, "👍 OK, I'll keep watching.", reply_markup=keyboard_for(visible_trip(uid)))
 
     # kontaktlar
     elif action == "inv":
         if len(store.contacts(uid)) >= store.MAX_CONTACTS:
-            await tell_user(bot, uid, f"Ən çox {store.MAX_CONTACTS} kontakt ola bilər.")
+            await tell_user(bot, uid, f"You can have at most {store.MAX_CONTACTS} contacts.")
             return
         link = f"https://t.me/{bot.username}?start=c_{store.create_invite(uid)}"
-        share_text = ("Salam! Səni «Evə çatdım» botunda təhlükəsizlik kontaktım kimi əlavə etmək istəyirəm — "
-                      "yolda başıma bir şey gəlsə, bot sənə xəbər verəcək. Linki aç və «Qəbul edirəm» bas 🙏")
+        share_text = ("Hi! I'd like to add you as my safety contact in the «Home Safe» bot — "
+                      "if something happens to me on the way, the bot will let you know. Open the link and tap «I accept» 🙏")
         await tell_user(
             bot, uid,
-            "Bu linki ailənə və ya dostuna göndər. O, linki açıb «Qəbul edirəm» basandan sonra "
-            f"sənin kontaktın olacaq.\n\n🔗 {link}\n\n⏳ Link 24 saat etibarlıdır və bir dəfə istifadə olunur.",
+            "Send this link to a family member or friend. Once they open it and tap «I accept», "
+            f"they become your contact.\n\n🔗 {link}\n\n⏳ The link is valid for 24 hours and works once.",
             reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(
-                "📤 Dostuna göndər", url=f"https://t.me/share/url?url={quote(link)}&text={quote(share_text)}")]]),
+                "📤 Send to a friend", url=f"https://t.me/share/url?url={quote(link)}&text={quote(share_text)}")]]),
             disable_web_page_preview=True,
         )
     elif action in ("iy", "in"):
         owner = store.invite_owner(arg)
         await drop_buttons()
         if owner is None:
-            await tell_user(bot, uid, "❌ Bu dəvətin vaxtı bitib. Dostundan yeni link istə.")
+            await tell_user(bot, uid, "❌ This invite has expired. Ask your friend for a new link.")
             return
         store.drop_invite(arg)
         me = store.display_name(store.get_user(uid))
         if action == "in":
-            await tell_user(bot, uid, "Yaxşı, dəvət rədd edildi.", reply_markup=MAIN_KB)
-            await tell_user(bot, owner, f"ℹ️ {me} kontakt dəvətini qəbul etmədi.")
+            await tell_user(bot, uid, "OK, invite declined.", reply_markup=MAIN_KB)
+            await tell_user(bot, owner, f"ℹ️ {me} declined your contact invite.")
             return
         if len(store.contacts(owner)) >= store.MAX_CONTACTS:
-            await tell_user(bot, uid, f"❌ {name_of(owner)}-in artıq {store.MAX_CONTACTS} kontaktı var.")
+            await tell_user(bot, uid, f"❌ {name_of(owner)} already has {store.MAX_CONTACTS} contacts.")
             return
         if owner != uid:
             store.add_contact(owner, uid)
         await tell_user(
             bot, uid,
-            f"✅ İndi sən {name_of(owner)}-in təhlükəsizlik kontaktısan. Ona bir şey olsa, sənə dərhal yazacağam.\n\n"
-            "Sən də bu botdan istifadə edə bilərsən 👇",
+            f"✅ You are now {name_of(owner)}'s safety contact. If anything happens to them, I'll message you right away.\n\n"
+            "You can use this bot too 👇",
             reply_markup=keyboard_for(visible_trip(uid)),
         )
-        await tell_user(bot, owner, f"✅ {me} sənin təhlükəsizlik kontaktın oldu.")
+        await tell_user(bot, owner, f"✅ {me} is now your safety contact.")
     elif action == "rm":
         contact = int(arg)
         if store.is_contact(uid, contact):
             store.remove_contact(uid, contact)
-            await tell_user(bot, contact, f"ℹ️ {name_of(uid)} səni təhlükəsizlik kontaktlarından çıxardı.")
+            await tell_user(bot, contact, f"ℹ️ {name_of(uid)} removed you from their safety contacts.")
         await edit(contacts_view(uid))
     elif action == "leave":
         owner = int(arg)
         if store.is_contact(owner, uid):
             store.remove_contact(owner, uid)
-            await tell_user(bot, owner, f"ℹ️ {name_of(uid)} sənin təhlükəsizlik kontaktlarından çıxdı.")
+            await tell_user(bot, owner, f"ℹ️ {name_of(uid)} is no longer your safety contact.")
         await edit(contacts_view(uid))
 
     # kontaktın həyəcan düymələri
@@ -814,23 +822,23 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         kind, _, owner_s = arg.partition(":")
         owner = int(owner_s)
         if not store.is_contact(owner, uid):
-            await tell_user(bot, uid, "Sən artıq bu adamın kontaktı deyilsən.")
+            await tell_user(bot, uid, "You are no longer this person's contact.")
             return
         trip = store.active_trip(owner)
         if not trip or trip["status"] != "alarm":
             await drop_buttons()
-            await tell_user(bot, uid, f"ℹ️ Hazırda {name_of(owner)} üçün aktiv həyəcan yoxdur.")
+            await tell_user(bot, uid, f"ℹ️ There is no active alert for {name_of(owner)} right now.")
         elif kind == "where":
             if trip["last_lat"] is None:
-                await tell_user(bot, uid, "📍 Lokasiya hələ məlum deyil — gələn kimi göndərəcəyəm.")
+                await tell_user(bot, uid, "📍 Location not known yet — I'll send it as soon as it arrives.")
             else:
-                await tell_user(bot, uid, f"📍 {name_of(owner)} — son lokasiya ({ago(trip['last_loc_at'])}):")
+                await tell_user(bot, uid, f"📍 {name_of(owner)} — last location ({ago(trip['last_loc_at'])}):")
                 await send_route(bot, trip, targets=[uid])
                 await bot.send_location(uid, trip["last_lat"], trip["last_lon"])
         elif kind == "safe":
             await drop_buttons()
             await resolve_alarm(bot, trip, by_contact=uid)
-            await tell_user(bot, uid, "✅ Həyəcan dayandırıldı, digər kontaktlara da xəbər verdim.")
+            await tell_user(bot, uid, "✅ Alert stopped — I let the other contacts know too.")
 
     # tənzimləmələr
     elif action == "s":
@@ -838,8 +846,8 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             context.user_data["await"] = "home"
             await tell_user(
                 bot, uid,
-                "🏠 Evinin lokasiyasını göndər:\n• Evdəsənsə — aşağıdakı «📍 Hazırkı yerimi göndər» düyməsini bas\n"
-                "• Evdə deyilsənsə — 📎 → Lokasiya, xəritədə evini seç və göndər",
+                "🏠 Send your home location:\n• If you're at home — tap «📍 Send my current location» below\n"
+                "• If you're not — 📎 → Location, pick your home on the map and send it",
                 reply_markup=HOME_KB,
             )
             return
@@ -847,9 +855,9 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             context.user_data["await"] = "word"
             await tell_user(
                 bot, uid,
-                "🤫 Gizli SOS sözünü yaz (mesajını dərhal siləcəyəm).\n\n"
-                "Adi danışıqda bota yazmayacağın, amma təbii görünən söz seç. Məs: «çörək aldım» "
-                "və ya «batareya bitir».",
+                "🤫 Type your secret SOS word (I'll delete your message right away).\n\n"
+                "Pick something you wouldn't normally send to the bot but that looks natural, e.g. «bought bread» "
+                "or «battery dying».",
             )
             return
         if arg == "homedel":
@@ -894,12 +902,12 @@ async def _ticker(app) -> None:
 
 async def post_init(app) -> None:
     await app.bot.set_my_commands([
-        BotCommand("yol", "🚶 Yola çıxıram"),
-        BotCommand("catdim", "✅ Çatdım"),
-        BotCommand("sos", "🆘 Təcili kömək"),
-        BotCommand("kontaktlar", "👥 Kontaktlar"),
-        BotCommand("ayarlar", "⚙️ Tənzimləmələr"),
-        BotCommand("komek", "ℹ️ Necə işləyir"),
+        BotCommand("go", "🚶 I'm heading out"),
+        BotCommand("arrived", "✅ I've arrived"),
+        BotCommand("sos", "🆘 Emergency help"),
+        BotCommand("contacts", "👥 Contacts"),
+        BotCommand("settings", "⚙️ Settings"),
+        BotCommand("help", "ℹ️ How it works"),
     ])
     app.bot_data["ticker"] = asyncio.create_task(_ticker(app))
 
@@ -927,12 +935,13 @@ def main() -> None:
     app.post_shutdown = post_shutdown
     app.add_handler(MessageHandler(filters.ALL, make_logger(BOT_NAME)), group=-1)
     app.add_handler(CommandHandler("start", cmd_start))
-    app.add_handler(CommandHandler(["komek", "help"], cmd_help))
-    app.add_handler(CommandHandler("yol", cmd_go))
-    app.add_handler(CommandHandler("catdim", cmd_arrived))
+    # Köhnə azərbaycanca komandalar da işləyir
+    app.add_handler(CommandHandler(["help", "komek"], cmd_help))
+    app.add_handler(CommandHandler(["go", "yol"], cmd_go))
+    app.add_handler(CommandHandler(["arrived", "catdim"], cmd_arrived))
     app.add_handler(CommandHandler("sos", cmd_sos))
-    app.add_handler(CommandHandler("kontaktlar", cmd_contacts))
-    app.add_handler(CommandHandler("ayarlar", cmd_settings))
+    app.add_handler(CommandHandler(["contacts", "kontaktlar"], cmd_contacts))
+    app.add_handler(CommandHandler(["settings", "ayarlar"], cmd_settings))
     # Canlı lokasiya yeniləmələri "redaktə edilmiş mesaj" kimi gəlir — ikisi də tutulur
     app.add_handler(MessageHandler(filters.LOCATION, on_location))
     app.add_handler(MessageHandler(filters.UpdateType.MESSAGE & filters.TEXT & ~filters.COMMAND, on_text))

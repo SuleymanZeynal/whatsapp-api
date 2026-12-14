@@ -242,7 +242,7 @@ def make_logger(bot_name: str):
         uid = getattr(user, "id", None)
         if uid is not None and is_blocked(uid):
             try:
-                await message.reply_text("🚫 Siz bu botda bloklanmısınız.")
+                await message.reply_text("🚫 You have been blocked from this bot.")
             except Exception:  # noqa: BLE001
                 pass
             raise ApplicationHandlerStop  # sonrakı handler-lər işləməsin

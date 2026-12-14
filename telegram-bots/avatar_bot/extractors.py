@@ -62,18 +62,18 @@ def tiktok_avatar(username: str) -> str:
         re.S,
     )
     if not match:
-        raise ValueError("TikTok profili tapılmadı (səhifə strukturu dəyişmiş ola bilər).")
+        raise ValueError("TikTok profile not found (the page layout may have changed).")
 
     data = json.loads(match.group(1))
     try:
         user = data["__DEFAULT_SCOPE__"]["webapp.user-detail"]["userInfo"]["user"]
     except (KeyError, TypeError) as exc:
-        raise ValueError("Bu TikTok istifadəçisi tapılmadı.") from exc
+        raise ValueError("This TikTok user was not found.") from exc
 
     # avatarLarger = ən böyük (HD) versiya
     avatar = user.get("avatarLarger") or user.get("avatarMedium") or user.get("avatarThumb")
     if not avatar:
-        raise ValueError("Avatar linki tapılmadı.")
+        raise ValueError("Profile picture link not found.")
     return avatar
 
 

@@ -477,7 +477,7 @@ def api_users_csv():
 @login_required
 def referral_page():
     bots = [b for b in BOTS if b["key"] in referral.BOTS]
-    return render_template("referral.html", active="referral", bots=bots, units=referral.UNIT)
+    return render_template("referral.html", active="referral", bots=bots, units=referral.UNIT_AZ)
 
 
 @app.route("/api/referral")

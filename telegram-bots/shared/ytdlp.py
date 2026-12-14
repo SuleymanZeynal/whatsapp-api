@@ -61,10 +61,10 @@ def is_bot_check(text: str) -> bool:
     return any(k in low for k in _BOT_CHECK)
 
 
-def explain(bot_name: str, error_text: str):
+def explain(bot_name: str, error_text: str, lang: str = "en"):
     """
     YouTube-un bot yoxlaması — istifadəçiyə aydın mesaj, adminə isə paneldə (Xətalar) həll yolu.
-    Başqa xətalar üçün None.
+    Başqa xətalar üçün None. lang: "en" — Telegram botları, "az" — istifadəçi tətbiqi (/app).
     """
     if not is_bot_check(error_text):
         return None
@@ -76,7 +76,9 @@ def explain(bot_name: str, error_text: str):
                   + ("YouTube cookies faylının vaxtı bitib, yenisini yüklə." if cookies_file()
                      else "YouTube hesabının cookies faylını yüklə.")
                   + " Panel → Tənzimləmələr → YouTube cookies.", level="warning", context="YouTube bot yoxlaması")
-    return "YouTube hazırda bu serverdən yükləməyə icazə vermir (bot yoxlaması). Bir az sonra yenidən cəhd et."
+    if lang == "az":
+        return "YouTube hazırda bu serverdən yükləməyə icazə vermir (bot yoxlaması). Bir az sonra yenidən cəhd et."
+    return "YouTube is currently not allowing downloads from this server (bot check). Please try again a bit later."
 
 
 def cookies_status() -> dict:

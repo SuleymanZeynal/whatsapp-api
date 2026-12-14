@@ -93,6 +93,11 @@ python -m quiz_bot.bot
 
 ## 📖 İstifadə
 
+> 🌐 **Dil:** botların Telegramda göstərdiyi hər şey (mesajlar, düymələr, komanda menyusu, inline, referal,
+> səhvlər PDF-i) **ingiliscədir**. Web panel Azərbaycan dilində qalır. Köhnə Azərbaycan dilli düymələr və
+> komandalar da işləyir. Test botunda fənn adları ingiliscə görünür (Logic / Computer Science / English);
+> sualların özü PDF-dən olduğu kimi gəlir. Bot təsvirini (Description / About) @BotFather-da özün dəyiş.
+
 ### 🎬 Video bot
 Video linkini göndər → video gəlir. TikTok logosuz, Instagram dəstəklənir.
 
@@ -191,13 +196,14 @@ kontaktlara yenə də lokasiya gedir, panelin Xətalar səhifəsində xəbərdar
 
 BotFather üçün komandalar (`/setcommands`) — bot onları özü də qurur:
 ```
-yol - 🚶 Yola çıxıram
-catdim - ✅ Çatdım
-sos - 🆘 Təcili kömək
-kontaktlar - 👥 Kontaktlar
-ayarlar - ⚙️ Tənzimləmələr
-komek - ℹ️ Necə işləyir
+go - 🚶 I'm heading out
+arrived - ✅ I've arrived
+sos - 🆘 Emergency help
+contacts - 👥 Contacts
+settings - ⚙️ Settings
+help - ℹ️ How it works
 ```
+Köhnə komandalar (`/yol`, `/catdim`, `/kontaktlar`, `/ayarlar`, `/komek`) və köhnə Azərbaycan dilli düymələr də işləyir.
 
 ---
 
@@ -289,15 +295,17 @@ PDF-in səhifəsi açılır, sualın çərçivəsi görünür:
 Bunun üçün PDF-in surəti saxlanılır (`quiz_images/pdf/`). Bu yenilikdən əvvəl yüklənmiş PDF-lər üçün
 PDF-i yenidən yüklə (işarələdiyin cavablar saxlanılır).
 
-BotFather üçün komandalar:
+BotFather üçün komandalar (bot onları özü də qurur):
 ```
-test - 📝 Tam magistr testi
-fenn - 📚 Fənn üzrə test
-sehvler - 🔁 Səhvlərim
-netice - 📊 Nəticələrim
-stop - ⏹ Aktiv testi bitir
-komek - ℹ️ Kömək
+test - 📝 Full master's exam
+subject - 📚 Test by subject
+mistakes - 🔁 My mistakes
+results - 📊 My results
+stop - ⏹ Finish the active test
+referral - 🎁 Invite friends, raise your limit
+help - ℹ️ Help
 ```
+Köhnə komandalar (`/fenn`, `/sehvler`, `/netice`, `/komek`) də işləyir.
 
 ### 💬 Inline rejim (Video, Music, Avatar)
 
@@ -322,7 +330,7 @@ Yandırmaq üçün **@BotFather**-da hər 3 bot üçün:
 
 Panel → **Referal** səhifəsi:
 - Hər bot üçün: **Limit aktiv**, gündəlik pulsuz say (məs: 10 video / 3 test), hər dəvətə bonus (+5), maksimum bonus (+50).
-- Botda `/referal` — istifadəçinin dəvət linki (`t.me/bot?start=ref_<id>`), dəvət sayı, limiti, bu gün qalan.
+- Botda `/referral` (və ya `/referal`) — istifadəçinin dəvət linki (`t.me/bot?start=ref_<id>`), dəvət sayı, limiti, bu gün qalan.
 - Linklə gələn hər **yeni** istifadəçi dəvət edənin limitini artırır (əvvəl botu işlətmiş adam, özünü dəvət və s. sayılmır); dəvət edənə xəbər gedir.
 - Limit bitəndə bot dəvət linki ilə mesaj göndərir. Gün Bakı vaxtı ilə 00:00-da yenilənir. Alınmayan yükləmə limitdən çıxılmır.
 - İstənilən istifadəçiyə: **⭐ VIP** (limitsiz), **fərdi maksimum bonus**, **əl ilə bonus**, **«Maksimum bonus ver»** düyməsi,

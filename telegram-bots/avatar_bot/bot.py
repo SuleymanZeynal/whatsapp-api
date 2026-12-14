@@ -20,7 +20,7 @@ import os
 import re
 from datetime import datetime, timezone
 
-from telegram import InputMediaPhoto, InputMediaVideo, Update
+from telegram import BotCommand, InputMediaPhoto, InputMediaVideo, Update
 from telegram.constants import ChatAction
 from telegram.ext import (
     CommandHandler,
@@ -58,15 +58,15 @@ def _token():
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text(
-        "🖼️ Salam! Mən profil şəkli və story botuyam.\n\n"
-        "📸 Profil şəkli (Full HD):\n"
-        "• TikTok və ya Instagram profil linkini göndər, və ya\n"
-        "• /tiktok istifadeci_adi\n"
-        "• /insta istifadeci_adi\n\n"
-        "📖 Instagram story-ləri (anonim):\n"
-        "• /story istifadeci_adi və ya story linkini göndər\n"
-        "Hesab sahibi story-yə baxdığını görməyəcək. 🕶\n\n"
-        f"💡 İstənilən söhbətdə: @{context.bot.username} ig ad  ·  @{context.bot.username} tt ad"
+        "🖼️ Hi! I'm a profile picture and story bot.\n\n"
+        "📸 Profile picture (Full HD):\n"
+        "• Send a TikTok or Instagram profile link, or\n"
+        "• /tiktok username\n"
+        "• /insta username\n\n"
+        "📖 Instagram stories (anonymous):\n"
+        "• /story username or send a story link\n"
+        "The account owner won't see that you viewed the story. 🕶\n\n"
+        f"💡 In any chat: @{context.bot.username} ig name  ·  @{context.bot.username} tt name"
         + referral.welcome_line("avatar_bot")
     )
 
@@ -81,9 +81,9 @@ def _get_avatar(platform: str, username: str):
             size = f"{pic['width']}×{pic['height']}" if pic["width"] else "1080×1080"
             quality = f"Full HD {size}"
         else:
-            quality = "adi keyfiyyət (Full HD üçün paneldə Instagram sessiyası lazımdır)"
+            quality = "standard quality"
         return fetch_image(pic["url"]), quality, pic["expired"]
-    raise ValueError("Naməlum platforma.")
+    raise ValueError("Unknown platform.")
 
 
 AVATAR_CACHE_HOURS = 24  # profil şəkli dəyişə bilər — keş bir gün
@@ -105,7 +105,7 @@ async def _send_avatar(update, context, platform: str, username: str) -> None:
         except Exception:  # noqa: BLE001
             inline.cache_drop("avatar_bot", _avatar_key(platform, username))
     status = await update.message.reply_text(
-        f"⏳ {platform.capitalize()} profilindən HD şəkil yüklənir..."
+        f"⏳ Downloading the HD picture from the {platform.capitalize()} profile..."
     )
     await context.bot.send_chat_action(
         chat_id=update.effective_chat.id, action=ChatAction.UPLOAD_PHOTO
@@ -124,7 +124,7 @@ async def _send_avatar(update, context, platform: str, username: str) -> None:
         bio.name = f"{username}_{platform}_hd.jpg"
 
         # Document kimi göndəririk ki, Telegram sıxışdırıb keyfiyyəti aşağı salmasın
-        caption = f"✅ @{username} — profil şəkli ({platform}) · {quality}"
+        caption = f"✅ @{username} — profile picture ({platform}) · {quality}"
         sent = await update.message.reply_document(
             document=bio,
             filename=bio.name,
@@ -142,10 +142,10 @@ async def _send_avatar(update, context, platform: str, username: str) -> None:
         logger.exception("Avatar xətası")
         message = report_error("avatar_bot", update, f"{platform} avatarı (@{username})", exc)
         hint = (
-            "\n\nİstifadəçi adını və ya linki yoxla."
-            if "tapılmadı" in message or "not found" in message.lower() else ""
+            "\n\nCheck the username or the link."
+            if "not found" in message.lower() or "doesn't exist" in message.lower() else ""
         )
-        await status.edit_text(f"❌ Alınmadı: {_user_message(exc, message)[:250]}{hint}")
+        await status.edit_text(f"❌ Failed: {_user_message(exc, message)[:250]}{hint}")
 
 
 def _user_message(exc: Exception, full: str) -> str:
@@ -154,9 +154,9 @@ def _user_message(exc: Exception, full: str) -> str:
     istifadəçi qısa mesaj görür, səbəb və həll yolu isə paneldə (Xətalar) yazılır.
     """
     if isinstance(exc, instagram.InstagramBlocked) and exc.kind == "limit":
-        return f"Instagram hazırda çox yüklüdür. Təxminən {exc.minutes} dəqiqə sonra yenidən cəhd et."
+        return f"Instagram is very busy right now. Try again in about {exc.minutes} minutes."
     if isinstance(exc, (instagram.InstagramBlocked, instagram.LoginRequired)):
-        return "Instagram hazırda bu sorğunu qəbul etmir. Bir az sonra yenidən cəhd et."
+        return "Instagram isn't accepting this request right now. Try again a bit later."
     return full
 
 
@@ -164,7 +164,7 @@ def _ago(when: datetime) -> str:
     """Story nə vaxt paylaşılıb: "3 saat əvvəl"."""
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     minutes = max(int((now - when).total_seconds() // 60), 1)
-    return f"{minutes} dəq əvvəl" if minutes < 60 else f"{minutes // 60} saat əvvəl"
+    return f"{minutes} min ago" if minutes < 60 else f"{minutes // 60} h ago"
 
 
 def _download_stories(items):
@@ -184,25 +184,25 @@ async def _send_stories(update, context, username: str) -> None:
     if not await referral.gate(update, context):
         return
     uid = update.effective_user.id
-    status = await update.message.reply_text(f"⏳ @{username} story-ləri yoxlanılır...")
+    status = await update.message.reply_text(f"⏳ Checking @{username}'s stories...")
     try:
         profile, items = await run_blocking(instagram.stories, username)
         if not items:
             referral.refund("avatar_bot", uid)
-            await status.edit_text(f"📭 @{profile.username} son 24 saatda story paylaşmayıb.")
+            await status.edit_text(f"📭 @{profile.username} hasn't posted any stories in the last 24 hours.")
             return
 
-        await status.edit_text(f"📥 {len(items)} story tapıldı, yüklənir...")
+        await status.edit_text(f"📥 Found {len(items)} stories, downloading...")
         await context.bot.send_chat_action(
             chat_id=update.effective_chat.id, action=ChatAction.UPLOAD_VIDEO
         )
         files = await run_blocking(_download_stories, items)
         if not files:
             referral.refund("avatar_bot", uid)
-            await status.edit_text("❌ Story-ləri yükləmək alınmadı.")
+            await status.edit_text("❌ Couldn't download the stories.")
             return
 
-        header = f"📖 @{profile.username} — {len(files)} story · 🕶 anonim baxış"
+        header = f"📖 @{profile.username} — {len(files)} stories · 🕶 viewed anonymously"
         media = []
         for i, (data, is_video, date) in enumerate(files):
             caption = f"{header}\n🕒 {_ago(date)}" if i == 0 else f"🕒 {_ago(date)}"
@@ -230,26 +230,26 @@ async def _send_stories(update, context, username: str) -> None:
         referral.refund("avatar_bot", uid)
         logger.exception("Story xətası")
         message = report_error("avatar_bot", update, f"instagram story (@{username})", exc)
-        await status.edit_text(f"❌ Story-lər alınmadı: {_user_message(exc, message)[:200]}")
+        await status.edit_text(f"❌ Couldn't get the stories: {_user_message(exc, message)[:200]}")
 
 
 async def cmd_story(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not context.args:
-        await update.message.reply_text("İstifadə: /story istifadeci_adi")
+        await update.message.reply_text("Usage: /story username")
         return
     await _send_stories(update, context, context.args[0].lstrip("@"))
 
 
 async def cmd_tiktok(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not context.args:
-        await update.message.reply_text("İstifadə: /tiktok istifadeci_adi")
+        await update.message.reply_text("Usage: /tiktok username")
         return
     await _send_avatar(update, context, "tiktok", context.args[0].lstrip("@"))
 
 
 async def cmd_insta(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not context.args:
-        await update.message.reply_text("İstifadə: /insta istifadeci_adi")
+        await update.message.reply_text("Usage: /insta username")
         return
     await _send_avatar(update, context, "instagram", context.args[0].lstrip("@"))
 
@@ -258,9 +258,9 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     platform, username = parse_username(update.message.text)
     if not platform or not username:
         await update.message.reply_text(
-            "🤔 Platformanı tanıya bilmədim.\n"
-            "TikTok/Instagram profil linkini göndər, və ya\n"
-            "/tiktok ad  ·  /insta ad  ·  /story ad  komandasını yaz."
+            "🤔 I couldn't recognise the platform.\n"
+            "Send a TikTok/Instagram profile link, or use\n"
+            "/tiktok name  ·  /insta name  ·  /story name"
         )
         return
     if platform == "instagram_story":
@@ -288,7 +288,7 @@ def inline_target(query: str):
         return None
     username = username.lstrip("@")
     label = "TikTok" if platform == "tiktok" else "Instagram"
-    return inline.Target(_avatar_key(platform, username), f"🖼️ @{username} — {label} profil şəkli",
+    return inline.Target(_avatar_key(platform, username), f"🖼️ @{username} — {label} profile picture",
                          f"{label}: @{username}", data=(platform, username), max_age_hours=AVATAR_CACHE_HOURS)
 
 
@@ -297,10 +297,17 @@ async def inline_produce(context, user_id: int, target):
     image_bytes, quality, _expired = await run_blocking(_get_avatar, platform, username)
     bio = io.BytesIO(image_bytes)
     bio.name = f"{username}_{platform}_hd.jpg"
-    caption = f"✅ @{username} — profil şəkli ({platform}) · {quality}"
+    caption = f"✅ @{username} — profile picture ({platform}) · {quality}"
     sent = await context.bot.send_document(user_id, bio, filename=bio.name, caption=caption,
                                            disable_notification=True)
     return "document", inline.file_id_of(sent, "document"), caption, (user_id, sent.message_id)
+
+
+async def post_init(app) -> None:
+    # Telegram-dakı "/" menyusu
+    await app.bot.set_my_commands([BotCommand("insta", "📸 Instagram profile picture"), BotCommand("tiktok", "📸 TikTok profile picture"),
+        BotCommand("story", "📖 Instagram stories (anonymous)"), BotCommand("start", "ℹ️ How to use"),
+        BotCommand("referral", "🎁 Invite friends, raise your limit")])
 
 
 def main() -> None:
@@ -314,6 +321,7 @@ def main() -> None:
 
     # Göndərilən mesajlar da qeyd olunur (paneldə Söhbətlər)
     app = build_application(token, "avatar_bot")
+    app.post_init = post_init
     app.add_handler(MessageHandler(filters.ALL, make_logger("avatar_bot")), group=-1)
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("tiktok", cmd_tiktok))
@@ -322,7 +330,8 @@ def main() -> None:
     app.add_handler(CommandHandler(["referal", "referral", "dost"], referral.cmd_referal))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text))
     inline.setup(app, "avatar_bot", parse=inline_target, produce=inline_produce,
-                 hint="Yaz: @bot ig istifadeci_adi və ya tt istifadeci_adi", loading="⏳ Profil şəkli yüklənir")
+                 hint="Type: @bot ig username or tt username", loading="⏳ Downloading the profile picture",
+                 user_error=lambda exc: _user_message(exc, None))
     app.add_error_handler(make_error_handler("avatar_bot"))
     logger.info("🖼️ Avatar bot işə düşdü.")
     run_bot(app, "avatar_bot")

@@ -25,8 +25,8 @@ _KIND_BY_ENDPOINT = {
     "sendSticker": "sticker", "sendMediaGroup": "album",
 }
 UPLOAD_TIMEOUT_TEXT = (
-    "⌛ Telegram-a yükləmə gözləniləndən uzun çəkdi — fayl bir azdan gələ bilər. "
-    "Gəlməsə, linki yenidən göndər."
+    "⌛ Uploading to Telegram took longer than expected — the file may arrive shortly. "
+    "If it doesn't, send the link again."
 )
 
 _SEND = {

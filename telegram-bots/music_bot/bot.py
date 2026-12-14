@@ -22,7 +22,7 @@ import tempfile
 import uuid
 
 import yt_dlp
-from telegram import Update
+from telegram import BotCommand, Update
 from telegram.constants import ChatAction
 from telegram.ext import (
     CommandHandler,
@@ -64,11 +64,11 @@ MAX_PLAYLIST_ITEMS = int(os.environ.get("MAX_PLAYLIST_ITEMS", "30"))
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text(
-        "🎵 Salam! Mən YouTube → MP3 yükləyici botam.\n\n"
-        "• Bir mahnı/video linki göndər → mp3 alacaqsan\n"
-        "• Pleylist linki göndər → bütün mahnıları bir-bir göndərəcəyəm\n\n"
-        f"(Pleylistdən maksimum {MAX_PLAYLIST_ITEMS} mahnı.)\n\n"
-        f"💡 İstənilən söhbətdə: @{context.bot.username} <link> — mp3 birbaşa ora göndərilir."
+        "🎵 Hi! I'm a YouTube → MP3 downloader bot.\n\n"
+        "• Send a song/video link → you'll get an mp3\n"
+        "• Send a playlist link → I'll send all the songs one by one\n\n"
+        f"(Up to {MAX_PLAYLIST_ITEMS} songs from a playlist.)\n\n"
+        f"💡 In any chat: @{context.bot.username} <link> — the mp3 is sent right there."
         + referral.welcome_line("music_bot")
     )
 
@@ -166,7 +166,7 @@ async def _send_one(update, context, video_url: str, idx: int, total: int) -> bo
             return True
         except Exception:  # noqa: BLE001 — file_id köhnəlib, yenidən yüklə
             inline.cache_drop("music_bot", video_url)
-    status = await update.message.reply_text(f"{prefix}⏳ Yüklənir...")
+    status = await update.message.reply_text(f"{prefix}⏳ Downloading...")
     await context.bot.send_chat_action(
         chat_id=update.effective_chat.id, action=ChatAction.UPLOAD_VOICE
     )
@@ -177,14 +177,14 @@ async def _send_one(update, context, video_url: str, idx: int, total: int) -> bo
 
             if not os.path.exists(path):
                 referral.refund("music_bot", uid)
-                await status.edit_text(f"{prefix}❌ Mahnı yüklənə bilmədi.")
+                await status.edit_text(f"{prefix}❌ The song couldn't be downloaded.")
                 return False
 
             size = os.path.getsize(path)
             if size > MAX_FILE_SIZE:
                 referral.refund("music_bot", uid)
                 await status.edit_text(
-                    f"{prefix}⚠️ Fayl çox böyükdür ({human_size(size)}), 50 MB limitini aşır."
+                    f"{prefix}⚠️ The file is too large ({human_size(size)}) — it exceeds the 50 MB limit."
                 )
                 return False
 
@@ -207,14 +207,14 @@ async def _send_one(update, context, video_url: str, idx: int, total: int) -> bo
             logger.exception("MP3 xətası")
             message = report_error("music_bot", update, f"Mahnı yüklənir ({video_url})", exc)
             nice = explain("music_bot", message)
-            await status.edit_text(f"{prefix}❌ {nice}" if nice else f"{prefix}❌ Xəta: {message[:150]}")
+            await status.edit_text(f"{prefix}❌ {nice}" if nice else f"{prefix}❌ Error: {message[:150]}")
             return False
 
 
 async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     url = extract_url(update.message.text)
     if not url:
-        await update.message.reply_text("🤔 Bu link kimi görünmür. YouTube linki göndər.")
+        await update.message.reply_text("🤔 That doesn't look like a link. Send a YouTube link.")
         return
 
     try:
@@ -223,11 +223,11 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         logger.exception("Pleylist oxuma xətası")
         message = report_error("music_bot", update, "Link oxunur", exc)
         nice = explain("music_bot", message)
-        await update.message.reply_text(f"❌ {nice}" if nice else f"❌ Linki oxuya bilmədim: {message[:150]}")
+        await update.message.reply_text(f"❌ {nice}" if nice else f"❌ I couldn't read the link: {message[:150]}")
         return
 
     if not entries:
-        await update.message.reply_text("❌ Heç bir mahnı tapılmadı.")
+        await update.message.reply_text("❌ No songs found.")
         return
 
     st = referral.status("music_bot", update.effective_user.id)
@@ -238,14 +238,14 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         return
     if st["remaining"] is not None and st["remaining"] < len(entries):
         await update.message.reply_text(
-            f"📊 Bugünkü limitindən {st['remaining']} mahnı qalıb — pleylistin ilk {st['remaining']} "
-            "mahnısını göndərirəm. Daha çoxu üçün: /referal")
+            f"📊 You have {st['remaining']} songs left for today — sending the first {st['remaining']} "
+            "songs of the playlist. For more: /referral")
         entries = entries[:st["remaining"]]
 
     total = len(entries)
     if total > 1:
         await update.message.reply_text(
-            f"📋 Pleylist tapıldı — {total} mahnı. Bir-bir göndərirəm..."
+            f"📋 Playlist found — {total} songs. Sending them one by one..."
         )
 
     sent = 0
@@ -256,7 +256,7 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         sent += 1 if ok else 0
 
     if total > 1:
-        await update.message.reply_text(f"✅ Bitdi! {sent}/{total} mahnı göndərildi.")
+        await update.message.reply_text(f"✅ Done! {sent}/{total} songs sent.")
 
 
 # ---------------------------------------------------------------------------
@@ -266,24 +266,29 @@ def inline_target(query: str):
     url = extract_url(query)
     if not url:
         return None
-    return inline.Target(url, "🎵 MP3 göndər", url)
+    return inline.Target(url, "🎵 Send the MP3", url)
 
 
 async def inline_produce(context, user_id: int, target):
     entries = await run_blocking(list_playlist_entries, target.key)
     if not entries:
-        raise ValueError("Heç bir mahnı tapılmadı.")
+        raise ValueError("No songs found.")
     with tempfile.TemporaryDirectory() as tmp_dir:
         path, title, performer = await run_blocking(download_audio, entries[0][0], tmp_dir)
         if not os.path.exists(path):
-            raise ValueError("Mahnı yüklənə bilmədi.")
+            raise ValueError("The song couldn't be downloaded.")
         size = os.path.getsize(path)
         if size > MAX_FILE_SIZE:
-            raise ValueError(f"Fayl çox böyükdür ({human_size(size)}), 50 MB limitini aşır.")
+            raise ValueError(f"The file is too large ({human_size(size)}) — it exceeds the 50 MB limit.")
         with open(path, "rb") as audio_file:
             sent = await context.bot.send_audio(user_id, audio_file, filename=_file_name(title, path),
                                                 title=title, performer=performer, disable_notification=True)
     return "audio", inline.file_id_of(sent, "audio"), title, (user_id, sent.message_id)
+
+
+async def post_init(app) -> None:
+    # Telegram-dakı "/" menyusu
+    await app.bot.set_my_commands([BotCommand("start", "🎵 How to use"), BotCommand("referral", "🎁 Invite friends, raise your limit")])
 
 
 def main() -> None:
@@ -314,12 +319,13 @@ def main() -> None:
 
     # Göndərilən mesajlar da qeyd olunur (paneldə Söhbətlər)
     app = build_application(token, "music_bot")
+    app.post_init = post_init
     app.add_handler(MessageHandler(filters.ALL, make_logger("music_bot")), group=-1)
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler(["referal", "referral", "dost"], referral.cmd_referal))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_link))
     inline.setup(app, "music_bot", parse=inline_target, produce=inline_produce,
-                 hint="YouTube linkini yaz: @bot https://...", loading="⏳ Mahnı yüklənir")
+                 hint="Type a YouTube link: @bot https://...", loading="⏳ Downloading the song")
     app.add_error_handler(make_error_handler("music_bot"))
     logger.info("🎵 Music bot işə düşdü.")
     run_bot(app, "music_bot")

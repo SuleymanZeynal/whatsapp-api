@@ -121,12 +121,12 @@ def card(item: dict):
     f_small, f_body, f_bold, f_head = font(22), font(27), font(27, True), font(30, True)
 
     def header(img, d, y):
-        d.text((PAD, y + 4), f"Sual {item['num']}", font=f_head, fill=INK)
-        x = PAD + int(f_head.getlength(f"Sual {item['num']}")) + 18
+        d.text((PAD, y + 4), f"Question {item['num']}", font=f_head, fill=INK)
+        x = PAD + int(f_head.getlength(f"Question {item['num']}")) + 18
         if item["status"] == "blank":
-            x = _pill(d, x, y, "Cavab verilməyib", MUTED, GRAY_SOFT, f_small)
+            x = _pill(d, x, y, "Not answered", MUTED, GRAY_SOFT, f_small)
         else:
-            x = _pill(d, x, y, "Səhv", RED, RED_SOFT, f_small)
+            x = _pill(d, x, y, "Wrong", RED, RED_SOFT, f_small)
         if item.get("subject"):
             d.text((x + 4, y + 8), item["subject"], font=f_small, fill=MUTED)
     c.add(f_head.size + 30, header)
@@ -165,8 +165,8 @@ def card(item: dict):
 
     # cavablar: qırmızı — sənin, yaşıl — düzgün (sığmırsa iki sətirdə)
     mine = item.get("mine")
-    mine_label = (f"Sənin cavabın: {mine}" if mine else "Cavab verməmisən")[:60]
-    right_label = f"Düzgün cavab: {item['right']}"[:60]
+    mine_label = (f"Your answer: {mine}" if mine else "You didn't answer")[:60]
+    right_label = f"Correct answer: {item['right']}"[:60]
     two_rows = f_body.getlength(mine_label) + f_body.getlength(right_label) + 76 > CARD_W - 2 * PAD
 
     def answers(img, d, y):
@@ -227,5 +227,5 @@ def pdf(items: list, title: str, subtitle: str = "") -> bytes:
         y += img.height + 26
     buf = io.BytesIO()
     pages[0].save(buf, "PDF", save_all=True, append_images=pages[1:], resolution=150, quality=88,
-                  title=title, author="Magistr test botu")
+                  title=title, author="Master's exam bot")
     return buf.getvalue()

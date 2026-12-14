@@ -206,7 +206,7 @@ def _user_error(exc) -> str:
     text = clean_error(exc)
     from shared.ytdlp import explain
 
-    nice = explain("web_app", text)
+    nice = explain("web_app", text, lang="az")
     if nice:
         return nice
     low = text.lower()

@@ -63,11 +63,16 @@ MAX_PDF_BYTES = 20 * 1024 * 1024    # Telegram botları bundan böyük faylı y�
 COUNT_OPTIONS = (10, 20, 30, 50)
 MSG_LIMIT = 3900
 
-B_FULL = "📝 Tam magistr testi"
-B_SUBJECT = "📚 Fənn üzrə test"
-B_MISTAKES = "🔁 Səhvlərim"
-B_STATS = "📊 Nəticələrim"
-B_HELP = "ℹ️ Kömək"
+B_FULL = "📝 Full master's exam"
+B_SUBJECT = "📚 Test by subject"
+B_MISTAKES = "🔁 My mistakes"
+B_STATS = "📊 My results"
+B_HELP = "ℹ️ Help"
+# Köhnə (azərbaycanca) klaviaturası hələ ekranda qalan istifadəçilər üçün
+LEGACY_BUTTONS = {"📝 Tam magistr testi": B_FULL, "📚 Fənn üzrə test": B_SUBJECT, "🔁 Səhvlərim": B_MISTAKES,
+                  "📊 Nəticələrim": B_STATS, "ℹ️ Kömək": B_HELP}
+# Telegram-da fənn adları ingiliscə (paneldə və bazada azərbaycanca qalır)
+SUBJECT_EN = {"mentiq": "Logic", "informatika": "Computer Science", "ingilis": "English"}
 MAIN_KB = ReplyKeyboardMarkup([[B_FULL], [B_SUBJECT, B_MISTAKES], [B_STATS, B_HELP]],
                               resize_keyboard=True, is_persistent=True)
 
@@ -94,8 +99,20 @@ def is_admin(user_id: int) -> bool:
 esc = html.escape
 
 
+def _en(s):
+    return dict(s, name=SUBJECT_EN.get(s["key"], s["name"])) if s else s
+
+
+def subjects() -> list:
+    return [_en(s) for s in store.subjects()]
+
+
+def subject(key):
+    return _en(store.subject(key))
+
+
 def subjects_map() -> dict:
-    return {s["key"]: s for s in store.subjects()}
+    return {s["key"]: s for s in subjects()}
 
 
 def duration(seconds) -> str:
@@ -151,10 +168,10 @@ def is_correct(q: dict, answer) -> bool:
 def open_hint(q: dict) -> str:
     kind = open_kind(q.get("correct_text"))
     if kind == "pairs":
-        return "✍️ <i>Cavabı yaz, məs: 1c 2a 3b</i>"
+        return "✍️ <i>Type your answer, e.g. 1c 2a 3b</i>"
     if kind == "multi":
-        return "✍️ <i>Düzgün nömrələri yaz, məs: 135</i>"
-    return "✍️ <i>Cavabı mesaj kimi yaz (rəqəm və ya söz).</i>"
+        return "✍️ <i>Type the correct numbers, e.g. 135</i>"
+    return "✍️ <i>Type your answer as a message (a number or a word).</i>"
 
 
 def make_order(q: dict) -> list:
@@ -172,7 +189,7 @@ def shown_letter(session: dict, pos: int, original_index) -> str:
 
 def minutes_for(count: int) -> int:
     """İmtahan vaxtı — tam test (100 sual / 180 dəq) nisbətində."""
-    full = sum(s["exam_count"] for s in store.subjects()) or 100
+    full = sum(s["exam_count"] for s in subjects()) or 100
     return max(5, math.ceil(store.exam_minutes() * count / full))
 
 
@@ -189,24 +206,24 @@ def question_view(session: dict, qmap: dict = None):
 
     if pos >= total:  # imtahan: bütün suallar göstərildi
         done = sum(a is not None for a in answers)
-        text = (f"📋 <b>Bütün suallar göstərildi</b>\n\n"
-                f"✍️ Cavablandırılıb: {done}/{total}\n⏭ Cavabsız: {total - done}")
+        text = (f"📋 <b>You've seen all the questions</b>\n\n"
+                f"✍️ Answered: {done}/{total}\n⏭ Unanswered: {total - done}")
         if session["deadline"]:
-            text += f"\n⏱ Qalan vaxt: {duration(session['deadline'] - time.time())}"
+            text += f"\n⏱ Time left: {duration(session['deadline'] - time.time())}"
         rows = []
         if done < total:
-            rows.append([InlineKeyboardButton("↩️ Cavabsızlara qayıt", callback_data=f"un:{sid}")])
-        rows.append([InlineKeyboardButton("⬅️ Sonuncu suala qayıt", callback_data=f"pv:{sid}")])
-        rows.append([InlineKeyboardButton("🏁 Bitir və nəticəni gör", callback_data=f"fy:{sid}")])
+            rows.append([InlineKeyboardButton("↩️ Back to unanswered", callback_data=f"un:{sid}")])
+        rows.append([InlineKeyboardButton("⬅️ Back to the last question", callback_data=f"pv:{sid}")])
+        rows.append([InlineKeyboardButton("🏁 Finish and see results", callback_data=f"fy:{sid}")])
         return text, InlineKeyboardMarkup(rows)
 
     qmap = qmap or store.questions_by_ids([session["qids"][pos]])
     q = qmap.get(session["qids"][pos])
     if q is None:  # sual paneldən silinib
-        return ("⚠️ Bu sual silinib. Növbətiyə keç.",
-                InlineKeyboardMarkup([[InlineKeyboardButton("⏭ Növbəti", callback_data=f"sk:{sid}")]]))
+        return ("⚠️ This question was deleted. Move on to the next one.",
+                InlineKeyboardMarkup([[InlineKeyboardButton("⏭ Next", callback_data=f"sk:{sid}")]]))
     subj = subjects_map().get(q["subject"], {})
-    head = f"<b>{'⏱' if exam else '🎯'} Sual {pos + 1}/{total}</b> · {subj.get('emoji', '📘')} {esc(subj.get('name', q['subject']))}"
+    head = f"<b>{'⏱' if exam else '🎯'} Question {pos + 1}/{total}</b> · {subj.get('emoji', '📘')} {esc(subj.get('name', q['subject']))}"
     if exam and session["deadline"]:
         head += f" · ⏳ {duration(session['deadline'] - time.time())}"
 
@@ -215,7 +232,7 @@ def question_view(session: dict, qmap: dict = None):
     lines = [head, ""]
     if q.get("image") and store.image_path(q):
         # Sual şəkildədir (skan PDF); bölmənin ortaq şərti də şəklin üstündədir (OCR mətni təkrar göstərilmir)
-        lines.append("👆 Cavabı seç" if q["options"] else open_hint(q))
+        lines.append("👆 Choose your answer" if q["options"] else open_hint(q))
     else:
         body = esc(q["text"])
         opts = "\n".join(f"<b>{LETTERS[i]})</b> {esc(q['options'][o])}" for i, o in enumerate(order))
@@ -234,19 +251,19 @@ def question_view(session: dict, qmap: dict = None):
             if not q.get("image"):
                 right += f") {esc(q['options'][q['correct']])}"
             mine = shown_letter(session, pos, answer)
-            lines += ["", "✅ <b>Düzdür!</b>" if ok else f"❌ <b>Səhv</b> (sən: {mine})\n✅ Düzgün cavab: <b>{right}</b>"]
+            lines += ["", "✅ <b>Correct!</b>" if ok else f"❌ <b>Wrong</b> (you: {mine})\n✅ Correct answer: <b>{right}</b>"]
         else:
-            lines += ["", f"Sənin cavabın: {esc(str(answer))}",
-                      "✅ <b>Düzdür!</b>" if ok else f"❌ <b>Səhv.</b> Düzgün cavab: <b>{esc(q['correct_text'])}</b>"]
+            lines += ["", f"Your answer: {esc(str(answer))}",
+                      "✅ <b>Correct!</b>" if ok else f"❌ <b>Wrong.</b> Correct answer: <b>{esc(q['correct_text'])}</b>"]
         last = pos + 1 >= total
-        rows.append([InlineKeyboardButton("🏁 Nəticəni gör" if last else "➡️ Növbəti", callback_data=f"nx:{sid}")])
+        rows.append([InlineKeyboardButton("🏁 See results" if last else "➡️ Next", callback_data=f"nx:{sid}")])
         if not last:
-            rows.append([InlineKeyboardButton("⏹ Bitir", callback_data=f"fn:{sid}")])
+            rows.append([InlineKeyboardButton("⏹ Finish", callback_data=f"fn:{sid}")])
         return "\n".join(lines), InlineKeyboardMarkup(rows)
 
     if exam and answer is not None:
         chosen = shown_letter(session, pos, answer) if q["options"] else esc(str(answer))
-        lines += ["", f"✔️ Seçdiyin: <b>{chosen}</b> (dəyişmək olar)"]
+        lines += ["", f"✔️ Your choice: <b>{chosen}</b> (you can change it)"]
     if q["options"]:
         rows.append([
             InlineKeyboardButton(f"• {LETTERS[i]} •" if exam and answer == o else LETTERS[i],
@@ -256,8 +273,8 @@ def question_view(session: dict, qmap: dict = None):
     nav = []
     if exam and pos > 0:
         nav.append(InlineKeyboardButton("⬅️", callback_data=f"pv:{sid}"))
-    nav.append(InlineKeyboardButton("⏭ Keç", callback_data=f"sk:{sid}"))
-    nav.append(InlineKeyboardButton("⏹ Bitir", callback_data=f"fn:{sid}"))
+    nav.append(InlineKeyboardButton("⏭ Skip", callback_data=f"sk:{sid}"))
+    nav.append(InlineKeyboardButton("⏹ Finish", callback_data=f"fn:{sid}"))
     rows.append(nav)
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
@@ -371,17 +388,17 @@ def result_text(session: dict, qmap: dict, reason: str = None) -> str:
             wrong += 1
     blank = total - correct - wrong
     pct = percent(correct, total)
-    title = {"full": "📝 Tam magistr testi", "mistakes": "🔁 Səhvlər üzrə təkrar"}.get(
-        session["kind"], f"📚 {esc(subjects.get(session['subject'], {}).get('name', 'Fənn'))} testi")
+    title = {"full": "📝 Full master's exam", "mistakes": "🔁 Mistakes review"}.get(
+        session["kind"], f"📚 {esc(subjects.get(session['subject'], {}).get('name', 'Subject'))} test")
     topic = store.topic(session.get("topic_id"))
     if topic and session["kind"] == "subject":
         title += f" · 🗂 {esc(topic['name'])}"
     lines = [
-        "⏱ <b>Vaxt bitdi!</b>" if reason == "time" else "🏁 <b>Test bitdi!</b>",
-        f"{title} · {'⏱ imtahan' if session['mode'] == 'exam' else '🎯 məşq'}",
+        "⏱ <b>Time's up!</b>" if reason == "time" else "🏁 <b>Test finished!</b>",
+        f"{title} · {'⏱ exam' if session['mode'] == 'exam' else '🎯 practice'}",
         "",
-        f"✅ Düz: <b>{correct}</b>   ❌ Səhv: <b>{wrong}</b>   ⏭ Boş: <b>{blank}</b>",
-        f"📈 Nəticə: <b>{correct}/{total} ({pct}%)</b>",
+        f"✅ Correct: <b>{correct}</b>   ❌ Wrong: <b>{wrong}</b>   ⏭ Blank: <b>{blank}</b>",
+        f"📈 Score: <b>{correct}/{total} ({pct}%)</b>",
     ]
     if len(per) > 1 or session["kind"] == "full":
         lines.append("━━━━━━━━━━━━")
@@ -391,10 +408,10 @@ def result_text(session: dict, qmap: dict, reason: str = None) -> str:
             s = subjects.get(key, {})
             lines.append(f"{s.get('emoji', '📘')} {esc(s.get('name', key))}: {ok}/{n} ({percent(ok, n)}%)")
         lines.append("━━━━━━━━━━━━")
-    lines.append(f"⏱ Sərf olunan vaxt: {duration(time.time() - session['started'])}")
+    lines.append(f"⏱ Time spent: {duration(time.time() - session['started'])}")
     lines.append("")
-    lines.append("🏆 Əla nəticə!" if pct >= 85 else "👍 Yaxşıdır, davam et!" if pct >= 60
-                 else "💪 Səhvlərini təkrar et — növbəti dəfə daha yaxşı olacaq!")
+    lines.append("🏆 Excellent result!" if pct >= 85 else "👍 Good, keep going!" if pct >= 60
+                 else "💪 Review your mistakes — you'll do better next time!")
     return "\n".join(lines)
 
 
@@ -409,15 +426,15 @@ async def finish(bot, session: dict, reason: str = None) -> None:
         for qid, ans in zip(session["qids"], session["answers"]):
             if ans is not None and qid in qmap:
                 store.record_answer(session["user_id"], qid, is_correct(qmap[qid], ans))
-    note = "⏱ Vaxt bitdi — test avtomatik bitirildi." if reason == "time" else "🏁 Test bitdi."
+    note = "⏱ Time's up — the test was finished automatically." if reason == "time" else "🏁 Test finished."
     await show(bot, session, note, None)
 
     wrong = sum(1 for q, a in zip(session["qids"], session["answers"]) if q in qmap and not is_correct(qmap[q], a))
     rows = []
     if wrong:
-        rows.append([InlineKeyboardButton("🔍 Səhvlərə bax", callback_data=f"rv:{session['id']}")])
-        rows.append([InlineKeyboardButton("🔁 Səhvləri təkrar et", callback_data="mk")])
-    rows.append([InlineKeyboardButton("📝 Yeni test", callback_data="new")])
+        rows.append([InlineKeyboardButton("🔍 Review mistakes", callback_data=f"rv:{session['id']}")])
+        rows.append([InlineKeyboardButton("🔁 Practise mistakes", callback_data="mk")])
+    rows.append([InlineKeyboardButton("📝 New test", callback_data="new")])
     await bot.send_message(session["chat_id"], result_text(session, qmap, reason), parse_mode=ParseMode.HTML,
                            reply_markup=InlineKeyboardMarkup(rows))
 
@@ -453,8 +470,8 @@ def review_items(session: dict, qmap: dict = None) -> list:
 
 def review_title(session: dict) -> str:
     subjects = subjects_map()
-    title = {"full": "Tam magistr testi", "mistakes": "Səhvlər üzrə təkrar"}.get(
-        session["kind"], f"{subjects.get(session['subject'], {}).get('name', 'Fənn')} testi")
+    title = {"full": "Full master's exam", "mistakes": "Mistakes review"}.get(
+        session["kind"], f"{subjects.get(session['subject'], {}).get('name', 'Subject')} test")
     topic = store.topic(session.get("topic_id"))
     return f"{title} · {topic['name']}" if topic and session["kind"] == "subject" else title
 
@@ -466,21 +483,21 @@ async def send_review(bot, chat_id: int, session: dict) -> None:
     """
     items = review_items(session)
     if not items:
-        await bot.send_message(chat_id, "🎉 Səhvin yoxdur!")
+        await bot.send_message(chat_id, "🎉 No mistakes!")
         return
     wrong = sum(i["status"] == "wrong" for i in items)
     blank = len(items) - wrong
     title = review_title(session)
     when = time.strftime("%d.%m.%Y", time.localtime(session.get("finished") or time.time()))
     data = await asyncio.to_thread(
-        review.pdf, items, f"Səhvlərim: {title}",
-        f"{when} · səhv: {wrong} · boş: {blank} · nəticə: {session.get('correct') or 0}/{len(session['qids'])}")
+        review.pdf, items, f"My mistakes: {title}",
+        f"{when} · wrong: {wrong} · blank: {blank} · score: {session.get('correct') or 0}/{len(session['qids'])}")
     await bot.send_document(
-        chat_id, InputFile(io.BytesIO(data), filename=f"sehvler_{session['id']}.pdf"),
-        caption=f"🔍 <b>Səhv və boş suallar ({len(items)})</b>\n"
-                f"Hər sual kitabdakı kimi: <b>qırmızı</b> — sənin cavabın, <b>yaşıl</b> — düzgün cavab.",
+        chat_id, InputFile(io.BytesIO(data), filename=f"mistakes_{session['id']}.pdf"),
+        caption=f"🔍 <b>Wrong and blank questions ({len(items)})</b>\n"
+                f"Each question as in the book: <b>red</b> — your answer, <b>green</b> — the correct answer.",
         parse_mode=ParseMode.HTML,
-        reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("👁 Telegram-da bir-bir bax",
+        reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("👁 Go through them in Telegram",
                                                                  callback_data=f"rw:{session['id']}:0:n")]]),
     )
 
@@ -490,13 +507,13 @@ async def show_review_card(update: Update, session: dict, index: int, new: bool)
     query = update.callback_query
     items = review_items(session)
     if not items:
-        await query.answer("Səhv yoxdur 🎉")
+        await query.answer("No mistakes 🎉")
         return
     index %= len(items)
     item = items[index]
     png = await asyncio.to_thread(review.card_png, item)
-    caption = (f"{'❌' if item['status'] == 'wrong' else '⏭'} <b>Sual {item['num']}</b> · {index + 1}/{len(items)}\n"
-               f"Sənin cavabın: {esc(item['mine'] or '—')} · ✅ Düzgün: <b>{esc(item['right'])}</b>")
+    caption = (f"{'❌' if item['status'] == 'wrong' else '⏭'} <b>Question {item['num']}</b> · {index + 1}/{len(items)}\n"
+               f"Your answer: {esc(item['mine'] or '—')} · ✅ Correct: <b>{esc(item['right'])}</b>")
     sid = session["id"]
     nav = [InlineKeyboardButton("◀️", callback_data=f"rw:{sid}:{index - 1}"),
            InlineKeyboardButton(f"{index + 1}/{len(items)}", callback_data="noop"),
@@ -504,12 +521,12 @@ async def show_review_card(update: Update, session: dict, index: int, new: bool)
     markup = InlineKeyboardMarkup([nav] if len(items) > 1 else [])
     await query.answer()
     if new:
-        await update.effective_chat.send_photo(InputFile(io.BytesIO(png), filename="sual.png"), caption=caption,
+        await update.effective_chat.send_photo(InputFile(io.BytesIO(png), filename="question.png"), caption=caption,
                                                parse_mode=ParseMode.HTML, reply_markup=markup)
         return
     try:
         await query.edit_message_media(
-            InputMediaPhoto(InputFile(io.BytesIO(png), filename="sual.png"), caption=caption, parse_mode=ParseMode.HTML),
+            InputMediaPhoto(InputFile(io.BytesIO(png), filename="question.png"), caption=caption, parse_mode=ParseMode.HTML),
             reply_markup=markup)
     except BadRequest as exc:
         if "not modified" not in str(exc).lower():
@@ -526,53 +543,53 @@ async def guard_active(update: Update) -> bool:
         return False
     pos = min(session["pos"] + 1, len(session["qids"]))
     await update.effective_message.reply_text(
-        f"⏸ Yarımçıq testin var (sual {pos}/{len(session['qids'])}). Əvvəlcə onu davam etdir və ya bitir.",
+        f"⏸ You have an unfinished test (question {pos}/{len(session['qids'])}). Continue or finish it first.",
         reply_markup=InlineKeyboardMarkup([[
-            InlineKeyboardButton("▶️ Davam et", callback_data=f"res:{session['id']}"),
-            InlineKeyboardButton("🏁 Bitir", callback_data=f"fy:{session['id']}"),
+            InlineKeyboardButton("▶️ Continue", callback_data=f"res:{session['id']}"),
+            InlineKeyboardButton("🏁 Finish", callback_data=f"fy:{session['id']}"),
         ]]),
     )
     return True
 
 
 def bank_summary() -> str:
-    parts = [f"{s['emoji']} {s['name']}: {s['ready']}" for s in store.subjects() if s["ready"]]
-    return ("📚 Bazada: " + " · ".join(parts)) if parts else "📚 Bazada hələ sual yoxdur."
+    parts = [f"{s['emoji']} {s['name']}: {s['ready']}" for s in subjects() if s["ready"]]
+    return ("📚 Question bank: " + " · ".join(parts)) if parts else "📚 There are no questions in the bank yet."
 
 
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     name = esc(update.effective_user.first_name or "")
     await update.message.reply_text(
-        f"🎓 Salam, {name}! Mən magistratura imtahanına hazırlıq botuyam.\n\n"
-        f"{B_FULL} — əsl imtahan kimi: Məntiq, İnformatika, İngilis dili, taymerlə\n"
-        f"{B_SUBJECT} — istədiyin fəndən 10–50 sual, məşq və ya imtahan rejimində\n"
-        f"{B_MISTAKES} — səhv etdiyin sualları yenidən işlə\n"
-        f"{B_STATS} — irəliləyişin\n\n{bank_summary()}" + referral.welcome_line(BOT_NAME),
+        f"🎓 Hi, {name}! I'm a bot for preparing for the master's entrance exam.\n\n"
+        f"{B_FULL} — just like the real exam: Logic, Computer Science, English, with a timer\n"
+        f"{B_SUBJECT} — 10–50 questions from any subject, in practice or exam mode\n"
+        f"{B_MISTAKES} — redo the questions you got wrong\n"
+        f"{B_STATS} — your progress\n\n{bank_summary()}" + referral.welcome_line(BOT_NAME),
         reply_markup=MAIN_KB,
     )
 
 
 async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     text = (
-        "ℹ️ <b>Necə işləyir</b>\n\n"
-        "⏱ <b>İmtahan rejimi</b> — cavablar sonda göstərilir, sualı keçib sonra qayıda və cavabı dəyişə "
-        "bilərsən. Vaxt bitəndə test özü bitir.\n"
-        "🎯 <b>Məşq rejimi</b> — hər cavabdan sonra düz/səhv və düzgün cavab dərhal görünür.\n"
-        "✍️ Açıq tipli suallarda cavabı mesaj kimi yaz.\n"
-        "🔀 Variantların yeri hər testdə qarışdırılır — əzbər yox, bilik lazımdır 🙂\n\n"
-        "Əmrlər: /test — tam test · /fenn — fənn üzrə · /sehvler · /netice · /stop — testi bitir · "
-        "/referal — dost dəvət et, gündəlik test limitin artsın"
+        "ℹ️ <b>How it works</b>\n\n"
+        "⏱ <b>Exam mode</b> — answers are shown at the end; you can skip a question, come back later and change "
+        "your answer. The test ends automatically when time runs out.\n"
+        "🎯 <b>Practice mode</b> — after each answer you immediately see whether it was right and the correct answer.\n"
+        "✍️ For open questions, type your answer as a message.\n"
+        "🔀 The answer options are shuffled in every test — you need knowledge, not memorisation 🙂\n\n"
+        "Commands: /test — full exam · /subject — by subject · /mistakes · /results · /stop — finish the test · "
+        "/referral — invite friends to raise your daily test limit"
     )
     if is_admin(update.effective_user.id):
-        text += ("\n\n👑 <b>Admin:</b> test bankı PDF-ini bu söhbətə göndər — fənni seçəcəksən, "
-                 "suallar avtomatik çıxarılıb bazaya əlavə olunacaq. Problemli sualları paneldə (Testlər) düzəlt.")
+        text += ("\n\n👑 <b>Admin:</b> send a question bank PDF to this chat — you'll choose the subject and "
+                 "the questions will be extracted and added automatically. Fix problem questions in the panel (Testlər).")
     await update.message.reply_text(text, parse_mode=ParseMode.HTML, reply_markup=MAIN_KB)
 
 
 async def cmd_id(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text(
-        f"🆔 Sənin Telegram ID-n: <code>{update.effective_user.id}</code>\n"
-        "Admin olmaq üçün bu rəqəmi paneldə Testlər → Adminlər bölməsinə yaz.",
+        f"🆔 Your Telegram ID: <code>{update.effective_user.id}</code>\n"
+        "To become an admin, add this number in the panel under Testlər → Adminlər.",
         parse_mode=ParseMode.HTML,
     )
 
@@ -581,34 +598,34 @@ async def cmd_full(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if await guard_active(update):
         return
     lines, total = [], 0
-    for s in store.subjects():
+    for s in subjects():
         if not s["exam_count"]:
             continue
         n = min(s["exam_count"], s["ready"])
         total += n
-        short = f" (bazada cəmi {s['ready']})" if s["ready"] < s["exam_count"] else ""
-        lines.append(f"{s['emoji']} {esc(s['name'])} — {n} sual{short}")
+        short = f" (only {s['ready']} in the bank)" if s["ready"] < s["exam_count"] else ""
+        lines.append(f"{s['emoji']} {esc(s['name'])} — {n} questions{short}")
     if not total:
-        await update.effective_message.reply_text("Hələ sual yüklənməyib. Admin test bankını əlavə edəndən sonra yoxla.")
+        await update.effective_message.reply_text("No questions have been uploaded yet. Check back after the admin adds a question bank.")
         return
     await update.effective_message.reply_text(
-        "📝 <b>Tam magistr testi</b>\n\n" + "\n".join(lines) +
-        f"\n━━━━━━━━━━━━\nCəmi <b>{total} sual</b> · ⏱ <b>{minutes_for(total)} dəqiqə</b>\n\n"
-        "Cavablar və nəticə sonda göstərilir. Sualı keçib sonra qayıda bilərsən. Uğurlar! 🍀",
+        "📝 <b>Full master's exam</b>\n\n" + "\n".join(lines) +
+        f"\n━━━━━━━━━━━━\nTotal <b>{total} questions</b> · ⏱ <b>{minutes_for(total)} minutes</b>\n\n"
+        "Answers and your score are shown at the end. You can skip a question and come back to it. Good luck! 🍀",
         parse_mode=ParseMode.HTML,
-        reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("▶️ Başla", callback_data="full")]]),
+        reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("▶️ Start", callback_data="full")]]),
     )
 
 
 async def cmd_subject(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if await guard_active(update):
         return
-    rows = [[InlineKeyboardButton(f"{s['emoji']} {s['name']} ({s['ready']} sual)", callback_data=f"s:{s['key']}")]
-            for s in store.subjects() if s["ready"]]
+    rows = [[InlineKeyboardButton(f"{s['emoji']} {s['name']} ({s['ready']} questions)", callback_data=f"s:{s['key']}")]
+            for s in subjects() if s["ready"]]
     if not rows:
-        await update.effective_message.reply_text("Hələ sual yüklənməyib.")
+        await update.effective_message.reply_text("No questions have been uploaded yet.")
         return
-    await update.effective_message.reply_text("📚 Fənni seç:", reply_markup=InlineKeyboardMarkup(rows))
+    await update.effective_message.reply_text("📚 Choose a subject:", reply_markup=InlineKeyboardMarkup(rows))
 
 
 async def cmd_mistakes(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -617,7 +634,7 @@ async def cmd_mistakes(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     uid = update.effective_user.id
     ids = store.mistakes(uid)
     if not ids:
-        await update.effective_message.reply_text("🎉 Təkrar ediləcək səhvin yoxdur! Yeni test işlə.", reply_markup=MAIN_KB)
+        await update.effective_message.reply_text("🎉 You have no mistakes to review! Take a new test.", reply_markup=MAIN_KB)
         return
     await start_session(context.bot, update.effective_chat.id, uid, "practice", "mistakes", None, ids)
 
@@ -626,25 +643,25 @@ async def cmd_stats(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     stats = store.user_stats(update.effective_user.id)
     sessions = stats["sessions"]
     if not sessions and not stats["per_subject"]:
-        await update.message.reply_text("Hələ test işləməmisən. 📝 Başlayaq?", reply_markup=MAIN_KB)
+        await update.message.reply_text("You haven't taken any tests yet. 📝 Shall we start?", reply_markup=MAIN_KB)
         return
     subjects = subjects_map()
-    lines = ["📊 <b>Nəticələrin</b>", ""]
+    lines = ["📊 <b>Your results</b>", ""]
     if sessions:
         pcts = [percent(s["correct"] or 0, s["total"]) for s in sessions]
-        lines.append(f"📝 Test sayı: <b>{len(sessions)}</b> · orta: <b>{round(sum(pcts) / len(pcts))}%</b> · "
-                     f"ən yaxşı: <b>{max(pcts)}%</b>")
+        lines.append(f"📝 Tests taken: <b>{len(sessions)}</b> · average: <b>{round(sum(pcts) / len(pcts))}%</b> · "
+                     f"best: <b>{max(pcts)}%</b>")
     if stats["per_subject"]:
-        lines += ["", "<b>Fənlər üzrə (bütün cavablar):</b>"]
+        lines += ["", "<b>By subject (all answers):</b>"]
         for row in stats["per_subject"]:
             s = subjects.get(row["subject"], {})
             lines.append(f"{s.get('emoji', '📘')} {esc(s.get('name', row['subject']))}: "
                          f"{row['correct']}/{row['answered']} ({percent(row['correct'], row['answered'])}%)")
     if sessions:
-        lines += ["", "<b>Son testlər:</b>"]
+        lines += ["", "<b>Recent tests:</b>"]
         for s in sessions[:5]:
-            title = {"full": "Tam test", "mistakes": "Səhvlər"}.get(
-                s["kind"], subjects.get(s["subject"], {}).get("name", "Fənn"))
+            title = {"full": "Full exam", "mistakes": "Mistakes"}.get(
+                s["kind"], subjects.get(s["subject"], {}).get("name", "Subject"))
             lines.append(f"• {esc(title)}: {s['correct']}/{s['total']} ({percent(s['correct'] or 0, s['total'])}%)")
     await update.message.reply_text("\n".join(lines), parse_mode=ParseMode.HTML, reply_markup=MAIN_KB)
 
@@ -652,7 +669,7 @@ async def cmd_stats(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 async def cmd_stop(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     session = store.active_session(update.effective_user.id)
     if not session:
-        await update.message.reply_text("Aktiv test yoxdur.", reply_markup=MAIN_KB)
+        await update.message.reply_text("You have no active test.", reply_markup=MAIN_KB)
         return
     await finish(context.bot, session)
 
@@ -662,6 +679,7 @@ async def cmd_stop(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 # ---------------------------------------------------------------------------
 async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     text = update.message.text.strip()
+    text = LEGACY_BUTTONS.get(text, text)
     routes = {B_FULL: cmd_full, B_SUBJECT: cmd_subject, B_MISTAKES: cmd_mistakes, B_STATS: cmd_stats, B_HELP: cmd_help}
     if text in routes:
         await routes[text](update, context)
@@ -677,9 +695,9 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             except Exception:  # noqa: BLE001
                 pass
             return
-        await update.message.reply_text("👆 Cavabı testin altındakı düymələrlə seç.")
+        await update.message.reply_text("👆 Choose your answer with the buttons under the question.")
         return
-    await update.message.reply_text("Aşağıdakı menyudan seç 👇", reply_markup=MAIN_KB)
+    await update.message.reply_text("Choose from the menu below 👇", reply_markup=MAIN_KB)
 
 
 async def answer(bot, session: dict, value) -> None:
@@ -714,7 +732,7 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if action in ("full", "new", "mk") or action in ("s", "t", "n", "m"):
         await query.answer()
         if action == "new":
-            await bot.send_message(query.message.chat_id, "Hansı testi işləyək? 👇", reply_markup=MAIN_KB)
+            await bot.send_message(query.message.chat_id, "Which test shall we take? 👇", reply_markup=MAIN_KB)
             return
         if store.active_session(uid):
             await guard_active(update)
@@ -722,59 +740,59 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         if action == "mk":
             ids = store.mistakes(uid)
             if not ids:
-                await bot.send_message(query.message.chat_id, "🎉 Təkrar ediləcək səhvin yoxdur!")
+                await bot.send_message(query.message.chat_id, "🎉 You have no mistakes to review!")
                 return
             await start_session(bot, query.message.chat_id, uid, "practice", "mistakes", None, ids)
             return
         if action == "full":
             qids = []
-            for s in store.subjects():
+            for s in subjects():
                 if s["exam_count"]:
                     qids += store.pick(uid, s["key"], s["exam_count"])
             if not qids:
-                await bot.send_message(query.message.chat_id, "Hələ sual yoxdur.")
+                await bot.send_message(query.message.chat_id, "There are no questions yet.")
                 return
             await query.edit_message_reply_markup(None)
             await start_session(bot, query.message.chat_id, uid, "exam", "full", None, qids, minutes_for(len(qids)))
             return
-        subj = store.subject(parts[1])
+        subj = subject(parts[1])
         if not subj or not subj["ready"]:
-            await bot.send_message(query.message.chat_id, "Bu fəndə hazır sual yoxdur.")
+            await bot.send_message(query.message.chat_id, "This subject has no ready questions.")
             return
         # Mövzu (kateqoriya): s -> (mövzular) -> t:fənn:mövzu -> n:fənn:say:mövzu -> m:fənn:say:rejim:mövzu
         at = {"t": 2, "n": 3, "m": 4}.get(action)
         topic_id = int(parts[at]) if at is not None and len(parts) > at and parts[at].isdigit() else 0
         topic = next((t for t in store.topics(subj["key"]) if t["id"] == topic_id), None) if topic_id else None
         if topic_id and not (topic and topic["ready"]):
-            await bot.send_message(query.message.chat_id, "Bu mövzuda hazır sual yoxdur.")
+            await bot.send_message(query.message.chat_id, "This topic has no ready questions.")
             return
         ready = topic["ready"] if topic else subj["ready"]
         title = f"{subj['emoji']} {esc(subj['name'])}" + (f" · 🗂 {esc(topic['name'])}" if topic else "")
         if action == "s":
             with_questions = [t for t in store.topics(subj["key"]) if t["ready"]]
             if with_questions:
-                rows = [[InlineKeyboardButton(f"📚 Bütün mövzular ({subj['ready']})", callback_data=f"t:{subj['key']}:0")]]
+                rows = [[InlineKeyboardButton(f"📚 All topics ({subj['ready']})", callback_data=f"t:{subj['key']}:0")]]
                 rows += [[InlineKeyboardButton(f"🗂 {t['name']} ({t['ready']})", callback_data=f"t:{subj['key']}:{t['id']}")]
                          for t in with_questions]
-                await query.edit_message_text(f"{title} — mövzunu seç:", parse_mode=ParseMode.HTML,
+                await query.edit_message_text(f"{title} — choose a topic:", parse_mode=ParseMode.HTML,
                                               reply_markup=InlineKeyboardMarkup(rows))
                 return
             action = "t"
         if action == "t":
             counts = [c for c in COUNT_OPTIONS if c < ready]
-            rows = [[InlineKeyboardButton(f"{c} sual", callback_data=f"n:{subj['key']}:{c}:{topic_id}") for c in counts[:4]]]
-            rows.append([InlineKeyboardButton(f"Hamısı ({ready})" if ready <= 200 else "200 sual",
+            rows = [[InlineKeyboardButton(f"{c} questions", callback_data=f"n:{subj['key']}:{c}:{topic_id}") for c in counts[:4]]]
+            rows.append([InlineKeyboardButton(f"All ({ready})" if ready <= 200 else "200 questions",
                                               callback_data=f"n:{subj['key']}:{min(ready, 200)}:{topic_id}")])
-            await query.edit_message_text(f"{title} — neçə sual?", parse_mode=ParseMode.HTML,
+            await query.edit_message_text(f"{title} — how many questions?", parse_mode=ParseMode.HTML,
                                           reply_markup=InlineKeyboardMarkup([r for r in rows if r]))
         elif action == "n":
             count = int(parts[2])
             await query.edit_message_text(
-                f"{title} · {count} sual — rejimi seç:", parse_mode=ParseMode.HTML,
+                f"{title} · {count} questions — choose a mode:", parse_mode=ParseMode.HTML,
                 reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("🎯 Məşq — cavab dərhal görünür",
+                    [InlineKeyboardButton("🎯 Practice — see answers right away",
                                           callback_data=f"m:{subj['key']}:{count}:p:{topic_id}")],
-                    [InlineKeyboardButton(f"⏱ İmtahan — {minutes_for(count)} dəq, nəticə sonda",
+                    [InlineKeyboardButton(f"⏱ Exam — {minutes_for(count)} min, score at the end",
                                           callback_data=f"m:{subj['key']}:{count}:e:{topic_id}")],
                 ]),
             )
@@ -798,20 +816,20 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     session = store.get_session(int(parts[1]))
     if not session or session["user_id"] != uid:
-        await query.answer("Bu test sənin deyil.", show_alert=True)
+        await query.answer("This test isn't yours.", show_alert=True)
         return
     if action == "rv":
-        await query.answer("📄 PDF hazırlanır…")
+        await query.answer("📄 Preparing the PDF…")
         await send_review(bot, query.message.chat_id, session)
         return
     if action == "rw":
         await show_review_card(update, session, int(parts[2]), new=parts[3:4] == ["n"])
         return
     if session["finished"]:
-        await query.answer("Bu test artıq bitib.")
+        await query.answer("This test has already finished.")
         return
     if session["deadline"] and time.time() >= session["deadline"]:
-        await query.answer("⏱ Vaxt bitdi!")
+        await query.answer("⏱ Time's up!")
         await finish(bot, session, "time")
         return
     await query.answer()
@@ -849,9 +867,9 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             return
         blank = sum(a is None for a in session["answers"])
         await show(bot, session,
-                   f"🏁 <b>Testi bitirmək istəyirsən?</b>\n\n⏭ Cavabsız: {blank}/{total}",
-                   InlineKeyboardMarkup([[InlineKeyboardButton("🏁 Bəli, bitir", callback_data=f"fy:{session['id']}"),
-                                          InlineKeyboardButton("↩️ Davam et", callback_data=f"bk:{session['id']}")]]))
+                   f"🏁 <b>Do you want to finish the test?</b>\n\n⏭ Unanswered: {blank}/{total}",
+                   InlineKeyboardMarkup([[InlineKeyboardButton("🏁 Yes, finish", callback_data=f"fy:{session['id']}"),
+                                          InlineKeyboardButton("↩️ Continue", callback_data=f"bk:{session['id']}")]]))
     elif action == "bk":
         await show(bot, session)
     elif action == "fy":
@@ -865,22 +883,22 @@ async def on_document(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     doc = update.message.document
     is_pdf = (doc.mime_type == "application/pdf") or (doc.file_name or "").lower().endswith(".pdf")
     if not is_pdf:
-        await update.message.reply_text("Yalnız PDF test bankları qəbul olunur.")
+        await update.message.reply_text("Only PDF question banks are accepted.")
         return
     if not is_admin(update.effective_user.id):
         await update.message.reply_text(
-            "📄 Test PDF-lərini yalnız admin yükləyə bilər.\n(Adminsənsə: /id yaz və ID-ni paneldə Testlər bölməsinə əlavə et.)")
+            "📄 Only an admin can upload test PDFs.\n(If you are the admin: type /id and add the ID in the panel under Testlər.)")
         return
     if doc.file_size and doc.file_size > MAX_PDF_BYTES:
-        await update.message.reply_text("❌ Telegram botları 20 MB-dan böyük faylı yükləyə bilmir. Bu PDF-i web paneldən yüklə.")
+        await update.message.reply_text("❌ Telegram bots can't download files larger than 20 MB. Upload this PDF from the web panel.")
         return
     # Səhifə aralığı PDF-in altyazısında: "120-150" — yalnız bu səhifələr oxunur
     m = re.search(r"\d+\s*[-–—]\s*\d*", update.message.caption or "")
     pages = re.sub(r"\s", "", m.group(0)) if m else None
     context.user_data["pdf"] = {"file_id": doc.file_id, "name": doc.file_name or "test.pdf", "pages": pages}
-    rows = [[InlineKeyboardButton(f"{s['emoji']} {s['name']}", callback_data=f"up:{s['key']}")] for s in store.subjects()]
-    where = f"səhifə {pages}" if pages else "bütün səhifələr (aralıq üçün PDF-in altına «120-150» yaz)"
-    await update.message.reply_text(f"📄 «{doc.file_name}» · {where}\n\nHansı fənnə aiddir?",
+    rows = [[InlineKeyboardButton(f"{s['emoji']} {s['name']}", callback_data=f"up:{s['key']}")] for s in subjects()]
+    where = f"pages {pages}" if pages else "all pages (for a range, add «120-150» as the PDF caption)"
+    await update.message.reply_text(f"📄 «{doc.file_name}» · {where}\n\nWhich subject is it?",
                                     reply_markup=InlineKeyboardMarkup(rows))
 
 
@@ -890,23 +908,23 @@ async def handle_upload_choice(update: Update, context: ContextTypes.DEFAULT_TYP
         return
     pdf = context.user_data.get("pdf")
     if not pdf:
-        await query.edit_message_text("PDF-i yenidən göndər.")
+        await query.edit_message_text("Send the PDF again.")
         return
-    subj = store.subject(parts[1])
+    subj = subject(parts[1])
     if not subj:
         return
     if parts[0] == "up":
         await query.edit_message_text(
-            f"📄 «{pdf['name']}» → {subj['emoji']} {subj['name']}\n\nDüzgün cavablar PDF-də necə göstərilib?",
+            f"📄 «{pdf['name']}» → {subj['emoji']} {subj['name']}\n\nHow are the correct answers marked in the PDF?",
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("🔎 Avtomatik tap (cavab açarı, «Cavab: C», * işarəsi)",
+                [InlineKeyboardButton("🔎 Detect automatically (answer key, «Cavab: C», * mark)",
                                       callback_data=f"ua:{subj['key']}:auto")],
-                [InlineKeyboardButton("🅰️ Düzgün cavab həmişə A variantıdır", callback_data=f"ua:{subj['key']}:a")],
+                [InlineKeyboardButton("🅰️ The correct answer is always option A", callback_data=f"ua:{subj['key']}:a")],
             ]),
         )
         return
     context.user_data.pop("pdf", None)
-    await query.edit_message_text(f"⏳ «{pdf['name']}» oxunur, suallar çıxarılır...")
+    await query.edit_message_text(f"⏳ Reading «{pdf['name']}» and extracting questions...")
     loop = asyncio.get_running_loop()
     last = {"t": 0.0}
 
@@ -914,7 +932,7 @@ async def handle_upload_choice(update: Update, context: ContextTypes.DEFAULT_TYP
         if time.time() - last["t"] >= 5 or page == pages:
             last["t"] = time.time()
             asyncio.run_coroutine_threadsafe(_safe_edit(
-                query, f"🔎 «{pdf['name']}» skan PDF-dir — OCR ilə oxunur: səhifə {page}/{pages}..."), loop)
+                query, f"🔎 «{pdf['name']}» is a scanned PDF — reading it with OCR: page {page}/{pages}..."), loop)
 
     try:
         file = await context.bot.get_file(pdf["file_id"])
@@ -928,7 +946,7 @@ async def handle_upload_choice(update: Update, context: ContextTypes.DEFAULT_TYP
                                          get_config("tesseract_cmd"), progress, page_range)
     except Exception as exc:  # noqa: BLE001
         message = report_error(BOT_NAME, update, f"PDF yükləmə ({pdf['name']})", exc)
-        await query.edit_message_text(f"❌ PDF oxunmadı: {message[:300]}")
+        await query.edit_message_text(f"❌ Couldn't read the PDF: {message[:300]}")
         return
     await query.edit_message_text(upload_report(pdf["name"], subj, result, data))
 
@@ -942,24 +960,24 @@ async def _safe_edit(query, text: str) -> None:
 
 def upload_report(filename: str, subj: dict, result, data: bytes = None) -> str:
     if not result.questions:
-        return f"❌ «{filename}»: sual tapılmadı.\n" + "\n".join(f"⚠️ {w}" for w in result.warnings)
+        return f"❌ «{filename}»: no questions found.\n" + "\n".join(f"⚠️ {w}" for w in result.warnings)
     stats = store.save_parsed(subj["key"], filename, result, pdf=data)
     lines = [
         f"✅ «{filename}» → {subj['emoji']} {subj['name']}",
-        f"📄 Səhifə: {'{}-{}'.format(*result.page_range) if result.page_range else result.pages}"
-        f" · tapılan sual: {len(result.questions)}"
-        + (" · 📷 şəkil kimi (OCR)" if result.ocr else ""),
-        f"➕ Əlavə olundu: {stats['added']}",
+        f"📄 Pages: {'{}-{}'.format(*result.page_range) if result.page_range else result.pages}"
+        f" · questions found: {len(result.questions)}"
+        + (" · 📷 as images (OCR)" if result.ocr else ""),
+        f"➕ Added: {stats['added']}",
     ]
     if stats["replaced"]:
-        lines.append("🔁 Köhnə versiya əvəz olundu" + (f" · işarələnmiş cavablar saxlanıldı: {stats['carried']}"
-                                                       if stats["carried"] else ""))
+        lines.append("🔁 Replaced the old version" + (f" · marked answers kept: {stats['carried']}"
+                                                      if stats["carried"] else ""))
     if stats["skipped"]:
-        lines.append(f"♻️ Təkrar (artıq bazada var): {stats['skipped']}")
+        lines.append(f"♻️ Duplicates (already in the bank): {stats['skipped']}")
     if stats["problems"] and result.ocr:
-        lines.append(f"✍️ Cavabı işarələnməli: {stats['problems']} — panel → Testlər → ⚡ Cavabları işarələ")
+        lines.append(f"✍️ Answers to mark: {stats['problems']} — panel → Testlər → ⚡ Cavabları işarələ")
     elif stats["problems"]:
-        lines.append(f"⚠️ Problemli: {stats['problems']} — testə düşmür, paneldə (Testlər) düzəlt")
+        lines.append(f"⚠️ Problems: {stats['problems']} — not used in tests, fix them in the panel (Testlər)")
         if not result.ocr:
             lines += [f"  • {p['num']}: {', '.join(p['issues'])}" for p in stats["problem_list"][:10]]
     lines += [f"⚠️ {w}" for w in result.warnings]
@@ -988,12 +1006,13 @@ async def _ticker(app) -> None:
 
 async def post_init(app) -> None:
     await app.bot.set_my_commands([
-        BotCommand("test", "📝 Tam magistr testi"),
-        BotCommand("fenn", "📚 Fənn üzrə test"),
-        BotCommand("sehvler", "🔁 Səhvlərim"),
-        BotCommand("netice", "📊 Nəticələrim"),
-        BotCommand("stop", "⏹ Aktiv testi bitir"),
-        BotCommand("komek", "ℹ️ Kömək"),
+        BotCommand("test", "📝 Full master's exam"),
+        BotCommand("subject", "📚 Test by subject"),
+        BotCommand("mistakes", "🔁 My mistakes"),
+        BotCommand("results", "📊 My results"),
+        BotCommand("stop", "⏹ Finish the active test"),
+        BotCommand("referral", "🎁 Invite friends, raise your limit"),
+        BotCommand("help", "ℹ️ Help"),
     ])
     app.bot_data["ticker"] = asyncio.create_task(_ticker(app))
 
@@ -1018,12 +1037,13 @@ def main() -> None:
     app.post_shutdown = post_shutdown
     app.add_handler(MessageHandler(filters.ALL, make_logger(BOT_NAME)), group=-1)
     app.add_handler(CommandHandler("start", cmd_start))
-    app.add_handler(CommandHandler(["komek", "help"], cmd_help))
+    # Köhnə azərbaycanca komandalar da işləyir
+    app.add_handler(CommandHandler(["help", "komek"], cmd_help))
     app.add_handler(CommandHandler("id", cmd_id))
     app.add_handler(CommandHandler("test", cmd_full))
-    app.add_handler(CommandHandler("fenn", cmd_subject))
-    app.add_handler(CommandHandler("sehvler", cmd_mistakes))
-    app.add_handler(CommandHandler("netice", cmd_stats))
+    app.add_handler(CommandHandler(["subject", "fenn"], cmd_subject))
+    app.add_handler(CommandHandler(["mistakes", "sehvler"], cmd_mistakes))
+    app.add_handler(CommandHandler(["results", "netice"], cmd_stats))
     app.add_handler(CommandHandler("stop", cmd_stop))
     app.add_handler(CommandHandler(["referal", "referral", "dost"], referral.cmd_referal))
     app.add_handler(MessageHandler(filters.Document.ALL, on_document))

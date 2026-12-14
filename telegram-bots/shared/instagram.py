@@ -319,10 +319,10 @@ def _profile_from_api(loader, username: str) -> instaloader.Profile:
     try:
         data = loader.context.get_json("api/v1/users/web_profile_info/", params={"username": username})
     except instaloader.QueryReturnedNotFoundException as exc:
-        raise ValueError(f"@{username} adlı Instagram hesabı tapılmadı.") from exc
+        raise ValueError(f"Instagram account @{username} was not found.") from exc
     user = (data.get("data") or {}).get("user")
     if not user:
-        raise ValueError(f"@{username} adlı Instagram hesabı tapılmadı.")
+        raise ValueError(f"Instagram account @{username} was not found.")
     return instaloader.Profile(loader.context, user)
 
 
@@ -331,7 +331,7 @@ def _profile_from_mobile_api(loader, username: str) -> instaloader.Profile:
     data = loader.context.get_iphone_json("api/v1/users/web_profile_info/", {"username": username})
     user = (data.get("data") or {}).get("user")
     if not user:
-        raise ValueError(f"@{username} adlı Instagram hesabı tapılmadı.")
+        raise ValueError(f"Instagram account @{username} was not found.")
     return instaloader.Profile(loader.context, user)
 
 
@@ -353,7 +353,7 @@ def _profile(loader, username: str) -> instaloader.Profile:
         try:
             profile = lookup(loader, username)
         except (ValueError, instaloader.ProfileNotExistsException) as exc:
-            raise ValueError(f"@{username} adlı Instagram hesabı tapılmadı.") from exc
+            raise ValueError(f"Instagram account @{username} was not found.") from exc
         except instaloader.LoginRequiredException as exc:
             forget_session()
             raise LoginExpired() from exc
@@ -430,7 +430,7 @@ def stories(username: str):
             raise LoginRequired()
         profile = _profile(loader, username)
         if profile.is_private and not profile.followed_by_viewer:
-            raise ValueError(f"@{profile.username} gizli hesabdır — story-lərinə baxmaq olmur.")
+            raise ValueError(f"@{profile.username} is a private account — its stories can't be viewed.")
         _check_cooldown(True)
         items = []
         try:

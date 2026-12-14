@@ -162,13 +162,14 @@ def _cached_result(rid: str, cached: dict, target: Target):
                                            description=caption or target.description, caption=caption[:1000] or None)
 
 
-def setup(app, bot_name: str, *, parse, produce, hint: str, loading: str) -> None:
+def setup(app, bot_name: str, *, parse, produce, hint: str, loading: str, user_error=None) -> None:
     """
     parse(query) -> Target | None.
     produce(context, user_id, target) -> (kind, file_id, caption, (chat_id, message_id)): faylı
         hazırlayıb istifadəçinin şəxsi söhbətinə göndərir və file_id qaytarır; sonuncu element —
         inline mesaj dəyişdiriləndən sonra silinəcək şəxsi kopya.
-    hint — boş sorğuda göstərilən düymə mətni; loading — "⏳ Video yüklənir" kimi.
+    hint — boş sorğuda göstərilən düymə mətni; loading — "⏳ Downloading the video" kimi.
+    user_error(exc) -> istifadəçiyə göstəriləcək mətn və ya None (məs: Instagram bloku).
     """
 
     async def on_query(update, context):  # noqa: ANN001
@@ -185,16 +186,16 @@ def setup(app, bot_name: str, *, parse, produce, hint: str, loading: str) -> Non
             return
         if not _started(bot_name, uid):
             await q.answer([], cache_time=5, is_personal=True,
-                           button=InlineQueryResultsButton(text="▶️ Əvvəlcə botu başlat (bir dəfə)",
+                           button=InlineQueryResultsButton(text="▶️ Start the bot first (one time)",
                                                            start_parameter="inline"))
             return
         st = referral.status(bot_name, uid)
         if st["remaining"] == 0:
             await q.answer([InlineQueryResultArticle(
-                _rid("x", target.key), title="⛔ Bugünkü limitin bitdi",
-                description="Dost dəvət et — limitin artsın. Toxun: dəvət linkin göndəriləcək",
+                _rid("x", target.key), title="⛔ You've reached today's limit",
+                description="Invite friends to raise your limit. Tap to send your invite link",
                 input_message_content=InputTextMessageContent(
-                    f"🎁 @{username} — video, musiqi və şəkil yükləyici. Qoşul: "
+                    f"🎁 @{username} — video, music and picture downloader. Join: "
                     f"{referral.link(username, uid)}"),
             )], cache_time=5, is_personal=True)
             return
@@ -239,15 +240,15 @@ def setup(app, bot_name: str, *, parse, produce, hint: str, loading: str) -> Non
         if not referral.try_use(bot_name, uid):
             await _edit_text(context, imid, referral.limit_text(bot_name, uid, username))
             return
-        start_btn = InlineKeyboardButton("▶️ Botu başlat", url=f"https://t.me/{username}?start=inline")
+        start_btn = InlineKeyboardButton("▶️ Start the bot", url=f"https://t.me/{username}?start=inline")
         private = None
         try:
             try:
                 await context.bot.send_chat_action(uid, "typing")
             except Forbidden:
                 referral.refund(bot_name, uid)
-                await _edit_text(context, imid, f"🤖 Əvvəlcə @{username} botunu başlat (bir dəfə), "
-                                                "sonra yenidən yoxla.", start_btn)
+                await _edit_text(context, imid, f"🤖 Start @{username} first (one time), "
+                                                "then try again.", start_btn)
                 return
             cached = cache_get(bot_name, target.key, target.max_age_hours)
             if cached:
@@ -256,7 +257,7 @@ def setup(app, bot_name: str, *, parse, produce, hint: str, loading: str) -> Non
                 kind, file_id, caption, private = await produce(context, uid, target)
                 cache_put(bot_name, target.key, kind, file_id, caption)
             if not file_id:
-                raise ValueError("Telegram faylı qəbul etmədi.")
+                raise ValueError("Telegram didn't accept the file.")
             media_cls = {"video": InputMediaVideo, "audio": InputMediaAudio,
                          "animation": InputMediaAnimation}.get(kind, InputMediaDocument)
             kwargs = {"supports_streaming": True} if kind == "video" else {}
@@ -269,8 +270,8 @@ def setup(app, bot_name: str, *, parse, produce, hint: str, loading: str) -> Non
                 # Bəzi müştərilər mətni mediaya çevirməyə icazə vermir — fayl botdakı söhbətdə qalır
                 logger.warning("Inline mesaj mediaya çevrilmədi: %s", exc)
                 private = None
-                await _edit_text(context, imid, f"✅ Hazırdır — fayl @{username} söhbətində göndərildi.",
-                                 InlineKeyboardButton("📥 Aç", url=f"https://t.me/{username}"))
+                await _edit_text(context, imid, f"✅ Ready — the file was sent in the @{username} chat.",
+                                 InlineKeyboardButton("📥 Open", url=f"https://t.me/{username}"))
                 return
             if private:
                 try:
@@ -281,7 +282,7 @@ def setup(app, bot_name: str, *, parse, produce, hint: str, loading: str) -> Non
             referral.refund(bot_name, uid)
             logger.exception("Inline xətası")
             message = report_error(bot_name, update, f"Inline: {res.query}", exc)
-            nice = _nice(bot_name, exc, message)
+            nice = (user_error(exc) if user_error else None) or _nice(bot_name, exc, message)
             await _edit_text(context, imid, f"❌ {nice[:300]}")
 
     app.add_handler(InlineQueryHandler(on_query))
@@ -295,5 +296,5 @@ def _nice(bot_name: str, exc: Exception, message: str) -> str:
     if nice:
         return nice
     msg = getattr(exc, "user_message", None)
-    return msg or f"Alınmadı: {message}"
+    return msg or f"Failed: {message}"
 
