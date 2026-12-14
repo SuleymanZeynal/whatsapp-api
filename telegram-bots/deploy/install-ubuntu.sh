@@ -45,6 +45,40 @@ if [ "${SKIP_SERVICE:-0}" = "1" ]; then
   exit 0
 fi
 
+# HTTP Basic: panelə girəndə əvvəlcə brauzerin giriş pəncərəsi (admin şifrəsindən əvvəl).
+# Ad/şifrə /etc/telegram-bots.env faylında — yalnız root oxuya bilir. Sonra dəyişmək:
+#   sudo nano /etc/telegram-bots.env && sudo systemctl restart telegram-bots
+ENV_FILE=/etc/telegram-bots.env
+BASIC_USER="${PANEL_BASIC_USER:-}"
+BASIC_PASS="${PANEL_BASIC_PASSWORD:-}"
+if [ -z "$BASIC_USER" ] && ! sudo test -s "$ENV_FILE" && [ -t 0 ]; then
+  echo
+  echo "▶ HTTP Basic qorunması (panelə girəndə əvvəlcə brauzer ad və şifrə soruşacaq)"
+  read -r -p "  İstifadəçi adı (boş saxlasan qorunma qoyulmayacaq): " BASIC_USER
+  if [ -n "$BASIC_USER" ]; then
+    while true; do
+      read -r -s -p "  Şifrə (ən az 8 simvol): " BASIC_PASS; echo
+      read -r -s -p "  Şifrəni təkrar yaz: " again; echo
+      if [ "$BASIC_PASS" != "$again" ]; then echo "  Şifrələr uyğun gəlmir."
+      elif [ "${#BASIC_PASS}" -lt 8 ]; then echo "  Çox qısadır."
+      else break; fi
+    done
+  fi
+fi
+if [ -n "$BASIC_USER" ] && [ -n "$BASIC_PASS" ]; then
+  case "$BASIC_USER$BASIC_PASS" in
+    *\"*|*\\*) echo "⚠️  Ad və şifrədə \" və \\ simvolları olmasın." >&2; exit 1 ;;
+  esac
+  case "$BASIC_USER" in
+    *:*) echo "⚠️  İstifadəçi adında : olmasın." >&2; exit 1 ;;
+  esac
+  printf 'PANEL_BASIC_USER="%s"\nPANEL_BASIC_PASSWORD="%s"\n' "$BASIC_USER" "$BASIC_PASS" \
+    | sudo tee "$ENV_FILE" >/dev/null
+  sudo chmod 600 "$ENV_FILE"
+  sudo chown root:root "$ENV_FILE"
+  echo "  ✓ HTTP Basic qoyuldu ($ENV_FILE)"
+fi
+
 echo "▶ systemd xidməti yaradılır…"
 sudo tee /etc/systemd/system/telegram-bots.service >/dev/null <<UNIT
 [Unit]
@@ -57,6 +91,7 @@ User=$RUN_USER
 WorkingDirectory=$DIR
 Environment=PANEL_PORT=$PORT
 Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=-$ENV_FILE
 ExecStart=$DIR/venv/bin/python -m web.app
 Restart=always
 RestartSec=5

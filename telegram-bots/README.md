@@ -434,6 +434,10 @@ botları **Başlat**. Paneldən başladılan botları panel yadda saxlayır və 
 - Yenidən başlat: `sudo systemctl restart telegram-bots` · dayandır: `sudo systemctl stop telegram-bots`
 - Yeniləmə: `cd whatsapp-api && git pull && sudo systemctl restart telegram-bots`
   (yeni kitabxana əlavə olunubsa: `telegram-bots/venv/bin/pip install -r telegram-bots/requirements.txt`)
+- **HTTP Basic** (panelə girəndə əvvəlcə brauzerin ad/şifrə pəncərəsi, sonra panelin öz şifrəsi):
+  quraşdırma skripti soruşur; `/etc/telegram-bots.env` faylında saxlanılır (yalnız root oxuyur).
+  Dəyişmək: `sudo nano /etc/telegram-bots.env && sudo systemctl restart telegram-bots`.
+  Bir IP-dən 10 səhv cəhd → 10 dəqiqə blok. İstifadəçi tətbiqinin brauzer versiyası (`/app`) açıq qalır.
 - Port: `PANEL_PORT=9000 bash deploy/install-ubuntu.sh`
 - Bulud serverində (Oracle, Contabo...) provayderin panelində də 8080 portunu açmaq lazım ola bilər
 - ⚠️ Panel adi `http://` ilə işləyir — şifrə şəbəkədə açıq gedir. İnternetə açıq serverdə güclü şifrə

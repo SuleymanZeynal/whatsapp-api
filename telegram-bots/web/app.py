@@ -74,6 +74,14 @@ ENV_PASSWORD = os.environ.get("PANEL_PASSWORD")
 PASSWORD_KEY = "panel_password_hash"
 MIN_PASSWORD_LEN = 6
 
+# İstəyə bağlı ikinci qapı: HTTP Basic — panelin öz girişindən əvvəl brauzerin giriş pəncərəsi.
+# Serverdə /etc/telegram-bots.env faylında saxlanılır (deploy/install-ubuntu.sh soruşur).
+BASIC_USER = os.environ.get("PANEL_BASIC_USER", "")
+BASIC_PASSWORD = os.environ.get("PANEL_BASIC_PASSWORD", "")
+BASIC_MAX_FAILS = 10          # bir IP-dən bu qədər səhv cəhd ...
+BASIC_LOCK_SECONDS = 600      # ... sonra 10 dəqiqə blok
+_basic_fails: dict = {}       # ip -> [səhv cəhdlərin vaxtları]
+
 # Telegram botları istifadəçiyə ən çox 50 MB fayl göndərə bilir — bu, yalnız Söhbətlərdən göndərişə aiddir
 TELEGRAM_UPLOAD_LIMIT = 50 * 1024 * 1024
 TELEGRAM_TOO_LARGE = "Fayl çox böyükdür — Telegram botu istifadəçiyə 50 MB-a qədər fayl göndərə bilir."
@@ -190,6 +198,39 @@ def _log_in() -> None:
     session.clear()
     session.permanent = True
     session["logged_in"] = True
+
+
+def _basic_ok(auth) -> bool:
+    if not auth or auth.type != "basic" or auth.username is None or auth.password is None:
+        return False
+    user_ok = secrets.compare_digest(auth.username.encode(), BASIC_USER.encode())
+    pass_ok = secrets.compare_digest(auth.password.encode(), BASIC_PASSWORD.encode())
+    return user_ok and pass_ok
+
+
+@app.before_request
+def _basic_auth():
+    """HTTP Basic: panelə (admin girişindən də əvvəl). İstifadəçi tətbiqi (/app) açıq qalır."""
+    if not (BASIC_USER and BASIC_PASSWORD):
+        return None
+    if request.blueprint == "userapp" or request.path.startswith("/static/app/"):
+        return None
+    ip = request.remote_addr or "?"
+    now = time.time()
+    fails = [t for t in _basic_fails.get(ip, []) if now - t < BASIC_LOCK_SECONDS]
+    if len(fails) >= BASIC_MAX_FAILS:
+        _basic_fails[ip] = fails
+        return Response("Çox səhv cəhd — bir az sonra yenidən yoxla.", 429,
+                        {"Retry-After": str(int(BASIC_LOCK_SECONDS - (now - fails[0])) + 1)})
+    if _basic_ok(request.authorization):
+        _basic_fails.pop(ip, None)
+        return None
+    if request.authorization:  # yanlış ad/şifrə (başlıqsız ilk sorğu sayılmır)
+        fails.append(now)
+    if fails:
+        _basic_fails[ip] = fails
+    return Response("Giriş tələb olunur.", 401,
+                    {"WWW-Authenticate": 'Basic realm="BotPanel", charset="UTF-8"'})
 
 
 @app.before_request
