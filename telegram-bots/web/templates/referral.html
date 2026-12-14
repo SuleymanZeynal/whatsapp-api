@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block title %}Referal{% endblock %}
+
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>Referal və limitlər</h1>
+    <p class="sub">Hər istifadəçinin gündəlik pulsuz limiti var; dəvət linki ilə gələn hər yeni dost limiti artırır.
+      İstədiyin adama VIP (limitsiz), fərdi maksimum bonus və ya əl ilə bonus verə bilərsən.</p>
+  </div>
+</header>
+
+<section class="ref-bots" id="ref-bots">
+  {% for b in bots %}
+  <form class="card ref-bot" data-bot="{{ b.key }}">
+    <div class="ref-bot-head">
+      <span class="pill {{ b.cls or b.icon }}"><svg class="i"><use href="#i-{{ b.icon }}"/></svg>{{ b.label }}</span>
+      <label class="toggle"><input type="checkbox" name="on"><span>Limit aktiv</span></label>
+    </div>
+    <div class="ref-fields">
+      <label class="field"><span>Gündəlik pulsuz</span>
+        <div class="input-wrap"><input type="number" name="free" min="0" max="100000" required></div>
+        <small class="hint">{{ units[b.key] }} / gün</small></label>
+      <label class="field"><span>Hər dəvətə bonus</span>
+        <div class="input-wrap"><input type="number" name="per_invite" min="0" max="100000" required></div>
+        <small class="hint">+ {{ units[b.key] }} / gün</small></label>
+      <label class="field"><span>Maksimum bonus</span>
+        <div class="input-wrap"><input type="number" name="max_bonus" min="0" max="100000" required></div>
+        <small class="hint">dəvətlə qazanıla bilən</small></label>
+    </div>
+    <div class="ref-stats meta" data-stats></div>
+    <div class="ref-bot-foot">
+      <small class="muted" data-example></small>
+      <button class="btn sm primary" type="submit"><svg class="i"><use href="#i-check"/></svg>Yadda saxla</button>
+    </div>
+  </form>
+  {% endfor %}
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <div class="filters u-filters">
+      <div class="segmented" id="r-bot" role="group" aria-label="Bot">
+        <button type="button" data-v="" class="on">Hamısı</button>
+        {% for b in bots %}<button type="button" data-v="{{ b.key }}">{{ b.label }}</button>{% endfor %}
+      </div>
+      <select class="select" id="r-only" aria-label="Filtr">
+        <option value="">Bütün istifadəçilər</option>
+        <option value="inviters">Dəvət edənlər</option>
+        <option value="special">VIP və xüsusi bonuslular</option>
+      </select>
+      <select class="select" id="r-sort" aria-label="Sıralama">
+        <option value="invites">Ən çox dəvət edənlər</option>
+        <option value="used">Bu gün ən çox istifadə</option>
+        <option value="last">Son istifadə</option>
+        <option value="vip">Əvvəlcə VIP-lər</option>
+      </select>
+      <label class="search">
+        <svg class="i"><use href="#i-search"/></svg>
+        <input id="r-q" type="search" placeholder="Ad, @istifadəçi və ya ID">
+      </label>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table class="table u-table">
+      <thead>
+        <tr><th>İstifadəçi</th><th>Bot</th><th>Dəvət</th><th title="Dəvət bonusu + əl ilə bonus (maksimuma qədər)">Bonus</th>
+          <th>Gündəlik limit</th><th>Bu gün</th><th></th></tr>
+      </thead>
+      <tbody id="r-rows"></tbody>
+    </table>
+    <div class="table-foot" id="r-foot" hidden>
+      <span id="r-shown"></span>
+      <button class="btn sm secondary" type="button" id="r-more">Daha çox göstər</button>
+    </div>
+    <div class="empty" id="r-empty" hidden>
+      <svg class="i"><use href="#i-gift"/></svg>
+      <b>Heç kim tapılmadı</b>
+      <span>Botlara yazan istifadəçilər burada görünəcək.</span>
+    </div>
+  </div>
+</section>
+
+<dialog class="modal user-dialog" id="r-dialog">
+  <div class="ud-head">
+    <span class="uava" id="rd-ava"></span>
+    <div class="grow min0"><b id="rd-name"></b><div class="meta" id="rd-meta"></div></div>
+    <button class="icon-btn sm" type="button" id="rd-close" aria-label="Bağla">✕</button>
+  </div>
+  <form class="ud-body" id="rd-form">
+    <div class="rd-now" id="rd-now"></div>
+
+    <label class="toggle rd-vip"><input type="checkbox" name="vip"><span>⭐ VIP — limitsiz istifadə</span></label>
+
+    <div class="ref-fields">
+      <label class="field"><span>Fərdi maksimum bonus</span>
+        <div class="input-wrap"><input type="number" name="bonus_cap" min="0" max="100000" id="rd-cap"></div>
+        <small class="hint">Boş — ümumi qayda</small></label>
+      <label class="field"><span>Əl ilə bonus</span>
+        <div class="input-wrap"><input type="number" name="bonus_extra" min="-100000" max="100000"></div>
+        <small class="hint">Dəvətsiz verilən əlavə (gündəlik)</small></label>
+    </div>
+    <label class="field"><span>Qeyd</span>
+      <div class="input-wrap"><input type="text" name="note" maxlength="200" placeholder="məs: dostum, reklam partnyoru"></div></label>
+    <label class="toggle"><input type="checkbox" name="all_bots"><span>Bütün botlarda eyni tətbiq et (Video, Music, Avatar, Test)</span></label>
+
+    <div class="rd-actions">
+      <button class="btn primary sm" type="submit"><svg class="i"><use href="#i-check"/></svg>Yadda saxla</button>
+      <button class="btn success sm" type="button" data-act="max" title="Bonusu maksimuma çatdırır (fərdi və ya ümumi)"><svg class="i"><use href="#i-trophy"/></svg>Maksimum bonus ver</button>
+      <button class="btn ghost sm" type="button" data-act="reset_today"><svg class="i"><use href="#i-refresh"/></svg>Bugünkü istifadəni sıfırla</button>
+      <button class="btn ghost danger sm" type="button" data-act="clear"><svg class="i"><use href="#i-x"/></svg>Xüsusi ayarları sil</button>
+    </div>
+
+    <h4>Dəvət etdikləri</h4>
+    <div id="rd-invited" class="rd-invited"></div>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='referral.js') }}"></script>
+{% endblock %}

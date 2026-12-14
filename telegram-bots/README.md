@@ -299,6 +299,38 @@ stop - ⏹ Aktiv testi bitir
 komek - ℹ️ Kömək
 ```
 
+### 💬 Inline rejim (Video, Music, Avatar)
+
+İstənilən söhbətdə (dostla, qrupda) botun adını yazıb linki ver — fayl birbaşa həmin söhbətə gedir:
+
+```
+@video_botun_adi https://www.tiktok.com/@user/video/123
+@music_botun_adi https://youtu.be/...        (pleylistdən yalnız ilk mahnı)
+@avatar_botun_adi ig istifadeci_adi          (və ya: tt ad, profil linki)
+```
+
+Nəticəni seçəndə mesaj «⏳ Yüklənir...» kimi göndərilir, bot faylı hazırlayıb onu videoya / mp3-ə / şəklə çevirir.
+Bir dəfə yüklənən link yadda qalır (Telegram file_id) — ikinci dəfə həm inline, həm adi söhbətdə **dərhal** gəlir.
+
+Yandırmaq üçün **@BotFather**-da hər 3 bot üçün:
+1. `/setinline` → botu seç → yer tutucu mətn yaz (məs: `link yapışdır...`)
+2. `/setinlinefeedback` → botu seç → **Enabled** (bu olmasa bot fayl hazırlaya bilmir)
+
+İstifadəçi botu bir dəfə başlatmalıdır (/start) — Telegram fayl yükləmək üçün botun şəxsi söhbətindən istifadə edir.
+
+### 🎁 Referal və gündəlik limitlər (Video, Music, Avatar, Test)
+
+Panel → **Referal** səhifəsi:
+- Hər bot üçün: **Limit aktiv**, gündəlik pulsuz say (məs: 10 video / 3 test), hər dəvətə bonus (+5), maksimum bonus (+50).
+- Botda `/referal` — istifadəçinin dəvət linki (`t.me/bot?start=ref_<id>`), dəvət sayı, limiti, bu gün qalan.
+- Linklə gələn hər **yeni** istifadəçi dəvət edənin limitini artırır (əvvəl botu işlətmiş adam, özünü dəvət və s. sayılmır); dəvət edənə xəbər gedir.
+- Limit bitəndə bot dəvət linki ilə mesaj göndərir. Gün Bakı vaxtı ilə 00:00-da yenilənir. Alınmayan yükləmə limitdən çıxılmır.
+- İstənilən istifadəçiyə: **⭐ VIP** (limitsiz), **fərdi maksimum bonus**, **əl ilə bonus**, **«Maksimum bonus ver»** düyməsi,
+  bugünkü istifadəni sıfırlama, qeyd. «Bütün botlarda eyni tətbiq et» ilə bir kliklə hər 4 botda.
+- Test botunun adminləri limitsizdir. Limit söndürüləndə hamı limitsizdir, amma dəvətlər yenə sayılır.
+
+Standart olaraq limitlər **söndürülüb** — paneldən yandır.
+
 ## 📱 Android tətbiqi «Yüklə» — botsuz və serversiz
 
 Video, Musiqi və Avatar botlarının işini görən **Android tətbiqi**. Hər şey telefonun özündə işləyir —

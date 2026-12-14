@@ -87,13 +87,14 @@ def _log(conn, bot, user_id, event, ts) -> None:
     conn.execute("INSERT INTO bot_user_log (bot, user_id, ts, event) VALUES (?,?,?,?)", (bot, user_id, ts, event))
 
 
-def touch(bot: str, user, *, message: bool = False, start: bool = False, action: bool = False) -> None:
-    """İstifadəçi bota yazdı və ya düymə basdı."""
+def touch(bot: str, user, *, message: bool = False, start: bool = False, action: bool = False) -> bool:
+    """İstifadəçi bota yazdı və ya düymə basdı. -> True, əgər bu botda tamamilə yeni istifadəçidirsə."""
     init()
     now = _now()
     with _connect() as conn:
-        row = conn.execute("SELECT status, starts FROM bot_users WHERE bot = ? AND user_id = ?",
+        row = conn.execute("SELECT status, starts, messages, actions FROM bot_users WHERE bot = ? AND user_id = ?",
                            (bot, user.id)).fetchone()
+        is_new = row is None or not (row["starts"] or row["messages"] or row["actions"])
         if row and row["status"] != "active":  # yazırsa, bloku açıb
             _log(conn, bot, user.id, "unblock", now)
         if start:
@@ -120,6 +121,7 @@ def touch(bot: str, user, *, message: bool = False, start: bool = False, action:
              1 if getattr(user, "is_premium", False) else 0, now, now,
              int(start), int(message), int(action), now),
         )
+    return is_new
 
 
 def set_status(bot: str, user_id: int, status: str, user=None) -> None:
@@ -159,8 +161,8 @@ def status_from_error(description: str):
     return None
 
 
-def track(bot: str, update) -> None:
-    """Hər Telegram yeniləməsi üçün (yalnız şəxsi söhbətlər)."""
+def track(bot: str, update) -> "dict | None":
+    """Hər Telegram yeniləməsi üçün (yalnız şəxsi söhbətlər). Dəvətlə yeni gələn olsa {referrer, user} qaytarır."""
     chat = getattr(update, "effective_chat", None)
     user = getattr(update, "effective_user", None)
     if not user or not chat or chat.type != "private" or getattr(user, "is_bot", False):
@@ -176,7 +178,14 @@ def track(bot: str, update) -> None:
     message = getattr(update, "message", None)
     if message:
         text = message.text or ""
-        touch(bot, user, message=True, start=text.split("@")[0].split(" ")[0] == "/start")
+        is_start = text.split("@")[0].split(" ")[0] == "/start"
+        is_new = touch(bot, user, message=True, start=is_start)
+        if is_start and is_new:  # dəvət linki ilə gələn yeni istifadəçi
+            from shared import referral
+
+            referrer = referral.parse_payload(text)
+            if referrer and referral.record(bot, user.id, referrer):
+                return {"referrer": referrer, "user": user}
     elif getattr(update, "callback_query", None):
         touch(bot, user, action=True)
     elif getattr(update, "edited_message", None):  # məs: canlı lokasiya yenilənir
@@ -188,9 +197,16 @@ def make_tracker(bot_name: str):
 
     async def _tracker(update, context):  # noqa: ANN001
         try:
-            track(bot_name, update)
+            joined = track(bot_name, update)
         except Exception:  # noqa: BLE001 — izləmə heç vaxt botu dayandırmamalıdır
-            pass
+            return
+        if joined:
+            try:
+                from shared import referral
+
+                await referral.notify_referrer(context.bot, bot_name, joined["referrer"], joined["user"])
+            except Exception:  # noqa: BLE001 — dəvət edən botu bloklayıb və s.
+                pass
 
     return _tracker
 

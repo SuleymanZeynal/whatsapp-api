@@ -17,6 +17,7 @@
 import io
 import logging
 import os
+import re
 from datetime import datetime, timezone
 
 from telegram import InputMediaPhoto, InputMediaVideo, Update
@@ -28,6 +29,7 @@ from telegram.ext import (
     filters,
 )
 
+from shared import inline, referral
 from shared.outgoing import build_application, is_upload_timeout, report_upload_timeout
 from shared.db import (
     get_config,
@@ -63,7 +65,9 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         "• /insta istifadeci_adi\n\n"
         "📖 Instagram story-ləri (anonim):\n"
         "• /story istifadeci_adi və ya story linkini göndər\n"
-        "Hesab sahibi story-yə baxdığını görməyəcək. 🕶"
+        "Hesab sahibi story-yə baxdığını görməyəcək. 🕶\n\n"
+        f"💡 İstənilən söhbətdə: @{context.bot.username} ig ad  ·  @{context.bot.username} tt ad"
+        + referral.welcome_line("avatar_bot")
     )
 
 
@@ -82,7 +86,24 @@ def _get_avatar(platform: str, username: str):
     raise ValueError("Naməlum platforma.")
 
 
+AVATAR_CACHE_HOURS = 24  # profil şəkli dəyişə bilər — keş bir gün
+
+
+def _avatar_key(platform: str, username: str) -> str:
+    return f"{platform}:{username.lower()}"
+
+
 async def _send_avatar(update, context, platform: str, username: str) -> None:
+    if not await referral.gate(update, context):
+        return
+    uid = update.effective_user.id
+    cached = inline.cache_get("avatar_bot", _avatar_key(platform, username), AVATAR_CACHE_HOURS)
+    if cached and cached["kind"] == "document":
+        try:
+            await update.message.reply_document(cached["file_id"], caption=cached["title"])
+            return
+        except Exception:  # noqa: BLE001
+            inline.cache_drop("avatar_bot", _avatar_key(platform, username))
     status = await update.message.reply_text(
         f"⏳ {platform.capitalize()} profilindən HD şəkil yüklənir..."
     )
@@ -103,16 +124,21 @@ async def _send_avatar(update, context, platform: str, username: str) -> None:
         bio.name = f"{username}_{platform}_hd.jpg"
 
         # Document kimi göndəririk ki, Telegram sıxışdırıb keyfiyyəti aşağı salmasın
-        await update.message.reply_document(
+        caption = f"✅ @{username} — profil şəkli ({platform}) · {quality}"
+        sent = await update.message.reply_document(
             document=bio,
             filename=bio.name,
-            caption=f"✅ @{username} — profil şəkli ({platform}) · {quality}",
+            caption=caption,
         )
+        if platform == "tiktok" or (not expired and "Full HD" in quality):
+            inline.cache_put("avatar_bot", _avatar_key(platform, username), "document",
+                             inline.file_id_of(sent, "document"), caption)
         await status.delete()
     except Exception as exc:  # noqa: BLE001
         if is_upload_timeout(exc):
             await report_upload_timeout("avatar_bot", update, status, f"{platform} avatarı (@{username})")
             return
+        referral.refund("avatar_bot", uid)
         logger.exception("Avatar xətası")
         message = report_error("avatar_bot", update, f"{platform} avatarı (@{username})", exc)
         hint = (
@@ -155,10 +181,14 @@ def _download_stories(items):
 
 
 async def _send_stories(update, context, username: str) -> None:
+    if not await referral.gate(update, context):
+        return
+    uid = update.effective_user.id
     status = await update.message.reply_text(f"⏳ @{username} story-ləri yoxlanılır...")
     try:
         profile, items = await run_blocking(instagram.stories, username)
         if not items:
+            referral.refund("avatar_bot", uid)
             await status.edit_text(f"📭 @{profile.username} son 24 saatda story paylaşmayıb.")
             return
 
@@ -168,6 +198,7 @@ async def _send_stories(update, context, username: str) -> None:
         )
         files = await run_blocking(_download_stories, items)
         if not files:
+            referral.refund("avatar_bot", uid)
             await status.edit_text("❌ Story-ləri yükləmək alınmadı.")
             return
 
@@ -196,6 +227,7 @@ async def _send_stories(update, context, username: str) -> None:
         if is_upload_timeout(exc):
             await report_upload_timeout("avatar_bot", update, status, f"instagram story (@{username})")
             return
+        referral.refund("avatar_bot", uid)
         logger.exception("Story xətası")
         message = report_error("avatar_bot", update, f"instagram story (@{username})", exc)
         await status.edit_text(f"❌ Story-lər alınmadı: {_user_message(exc, message)[:200]}")
@@ -237,6 +269,40 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     await _send_avatar(update, context, platform, username)
 
 
+# ---------------------------------------------------------------------------
+# Inline rejim: "@bot ig ad", "@bot tt ad" və ya profil linki (story-lər inline-da yoxdur)
+# ---------------------------------------------------------------------------
+_INLINE_PREFIX = {"tt": "tiktok", "tiktok": "tiktok", "ig": "instagram", "insta": "instagram",
+                  "instagram": "instagram"}
+_NAME_RE = re.compile(r"^@?([A-Za-z0-9._]{1,30})$")
+
+
+def inline_target(query: str):
+    query = (query or "").strip()
+    platform, username = parse_username(query)
+    if not platform:
+        parts = query.split()
+        if len(parts) == 2 and parts[0].lower().lstrip("/") in _INLINE_PREFIX and _NAME_RE.match(parts[1]):
+            platform, username = _INLINE_PREFIX[parts[0].lower().lstrip("/")], _NAME_RE.match(parts[1]).group(1)
+    if platform not in ("tiktok", "instagram") or not username or not _NAME_RE.match(username):
+        return None
+    username = username.lstrip("@")
+    label = "TikTok" if platform == "tiktok" else "Instagram"
+    return inline.Target(_avatar_key(platform, username), f"🖼️ @{username} — {label} profil şəkli",
+                         f"{label}: @{username}", data=(platform, username), max_age_hours=AVATAR_CACHE_HOURS)
+
+
+async def inline_produce(context, user_id: int, target):
+    platform, username = target.data
+    image_bytes, quality, _expired = await run_blocking(_get_avatar, platform, username)
+    bio = io.BytesIO(image_bytes)
+    bio.name = f"{username}_{platform}_hd.jpg"
+    caption = f"✅ @{username} — profil şəkli ({platform}) · {quality}"
+    sent = await context.bot.send_document(user_id, bio, filename=bio.name, caption=caption,
+                                           disable_notification=True)
+    return "document", inline.file_id_of(sent, "document"), caption, (user_id, sent.message_id)
+
+
 def main() -> None:
     token = _token()
     if not token:
@@ -253,7 +319,10 @@ def main() -> None:
     app.add_handler(CommandHandler("tiktok", cmd_tiktok))
     app.add_handler(CommandHandler("insta", cmd_insta))
     app.add_handler(CommandHandler("story", cmd_story))
+    app.add_handler(CommandHandler(["referal", "referral", "dost"], referral.cmd_referal))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text))
+    inline.setup(app, "avatar_bot", parse=inline_target, produce=inline_produce,
+                 hint="Yaz: @bot ig istifadeci_adi və ya tt istifadeci_adi", loading="⏳ Profil şəkli yüklənir")
     app.add_error_handler(make_error_handler("avatar_bot"))
     logger.info("🖼️ Avatar bot işə düşdü.")
     run_bot(app, "avatar_bot")

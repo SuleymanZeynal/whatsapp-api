@@ -58,7 +58,7 @@ from shared.db import (
     set_config,
     unblock_user,
 )
-from shared import instagram, members
+from shared import instagram, members, referral
 from shared.ffmpeg import ffmpeg_location, resolve
 from shared.utils import clean_error
 from shared.ytdlp import js_runtimes
@@ -468,6 +468,86 @@ def api_users_csv():
                          "bəli" if u["is_premium"] else ""])
     return Response("\ufeff" + buf.getvalue(), mimetype="text/csv",  # BOM — Excel Azərbaycan hərflərini düz açsın
                     headers={"Content-Disposition": "attachment; filename=istifadeciler.csv"})
+
+
+# ---------------------------------------------------------------------------
+# Referal və gündəlik limitlər
+# ---------------------------------------------------------------------------
+@app.route("/referral")
+@login_required
+def referral_page():
+    bots = [b for b in BOTS if b["key"] in referral.BOTS]
+    return render_template("referral.html", active="referral", bots=bots, units=referral.UNIT)
+
+
+@app.route("/api/referral")
+@login_required
+def api_referral():
+    return jsonify(referral.summary())
+
+
+@app.route("/api/referral/settings", methods=["POST"])
+@login_required
+def api_referral_settings():
+    bot = request.form.get("bot", "")
+    if bot not in referral.BOTS:
+        return jsonify(ok=False, error="Naməlum bot"), 400
+    values = {k: request.form.get(k) for k in ("free", "per_invite", "max_bonus") if request.form.get(k) not in (None, "")}
+    if "on" in request.form:
+        values["on"] = request.form.get("on") == "1"
+    return jsonify(ok=True, settings=referral.save_settings(bot, **values))
+
+
+@app.route("/api/referral/users")
+@login_required
+def api_referral_users():
+    bot = request.args.get("bot") or None
+    data = referral.panel_list(
+        bot if bot in referral.BOTS else None,
+        (request.args.get("q") or "").strip(),
+        request.args.get("sort") or "invites",
+        request.args.get("only") or "",
+        offset=max(0, request.args.get("offset", 0, type=int) or 0),
+        limit=min(200, request.args.get("limit", 100, type=int) or 100),
+    )
+    return jsonify(data)
+
+
+@app.route("/api/referral/user/<bot>/<int:user_id>")
+@login_required
+def api_referral_user(bot, user_id):
+    if bot not in referral.BOTS:
+        return jsonify(ok=False, error="Naməlum bot"), 400
+    return jsonify(status=referral.status(bot, user_id), invited=referral.invited_list(bot, user_id))
+
+
+@app.route("/api/referral/user/<bot>/<int:user_id>", methods=["POST"])
+@login_required
+def api_referral_user_save(bot, user_id):
+    if bot not in referral.BOTS:
+        return jsonify(ok=False, error="Naməlum bot"), 400
+    action = request.form.get("action") or "save"
+    targets = referral.BOTS if request.form.get("all_bots") == "1" else (bot,)
+    for b in targets:
+        if action == "max":
+            referral.give_max(b, user_id)
+        elif action == "reset_today":
+            referral.reset_today(b, user_id)
+        elif action == "clear":
+            referral.set_override(b, user_id, vip=False, bonus_cap=None, bonus_extra=0, note="")
+        else:
+            cap = request.form.get("bonus_cap", "keep")
+            if cap != "keep":
+                cap = None if cap.strip() == "" else cap
+            extra = request.form.get("bonus_extra")
+            referral.set_override(
+                b, user_id,
+                vip=(request.form.get("vip") == "1") if "vip" in request.form else None,
+                bonus_cap=cap,
+                bonus_extra=extra if extra not in (None, "") else None,
+                note=request.form.get("note"),
+            )
+    return jsonify(ok=True, status=referral.status(bot, user_id))
 
 
 @app.route("/broadcast")

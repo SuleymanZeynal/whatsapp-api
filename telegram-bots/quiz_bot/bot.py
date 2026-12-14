@@ -43,6 +43,7 @@ from telegram.ext import (
     filters,
 )
 
+from shared import referral
 from shared.db import get_config, log_error, make_error_handler, make_logger, report_error, run_bot
 from shared.outgoing import build_application
 from quiz_bot import parser, review, store
@@ -336,6 +337,11 @@ async def show(bot, session: dict, text=None, markup=None) -> None:
 # Testin başlanması və bitməsi
 # ---------------------------------------------------------------------------
 async def start_session(bot, chat_id, user_id, mode, kind, subject_key, qids, minutes=None, topic_id=None) -> None:
+    # Gündəlik test limiti (referal ilə artır); adminlər limitsizdir
+    if not referral.try_use(BOT_NAME, user_id, exempt=is_admin(user_id)):
+        await bot.send_message(chat_id, referral.limit_text(BOT_NAME, user_id, bot.username),
+                               disable_web_page_preview=True, reply_markup=MAIN_KB)
+        return
     qmap = store.questions_by_ids(qids)
     qids = [q for q in qids if q in qmap]
     orders = [make_order(qmap[q]) for q in qids]
@@ -541,7 +547,7 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         f"{B_FULL} — əsl imtahan kimi: Məntiq, İnformatika, İngilis dili, taymerlə\n"
         f"{B_SUBJECT} — istədiyin fəndən 10–50 sual, məşq və ya imtahan rejimində\n"
         f"{B_MISTAKES} — səhv etdiyin sualları yenidən işlə\n"
-        f"{B_STATS} — irəliləyişin\n\n{bank_summary()}",
+        f"{B_STATS} — irəliləyişin\n\n{bank_summary()}" + referral.welcome_line(BOT_NAME),
         reply_markup=MAIN_KB,
     )
 
@@ -554,7 +560,8 @@ async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         "🎯 <b>Məşq rejimi</b> — hər cavabdan sonra düz/səhv və düzgün cavab dərhal görünür.\n"
         "✍️ Açıq tipli suallarda cavabı mesaj kimi yaz.\n"
         "🔀 Variantların yeri hər testdə qarışdırılır — əzbər yox, bilik lazımdır 🙂\n\n"
-        "Əmrlər: /test — tam test · /fenn — fənn üzrə · /sehvler · /netice · /stop — testi bitir"
+        "Əmrlər: /test — tam test · /fenn — fənn üzrə · /sehvler · /netice · /stop — testi bitir · "
+        "/referal — dost dəvət et, gündəlik test limitin artsın"
     )
     if is_admin(update.effective_user.id):
         text += ("\n\n👑 <b>Admin:</b> test bankı PDF-ini bu söhbətə göndər — fənni seçəcəksən, "
@@ -1018,6 +1025,7 @@ def main() -> None:
     app.add_handler(CommandHandler("sehvler", cmd_mistakes))
     app.add_handler(CommandHandler("netice", cmd_stats))
     app.add_handler(CommandHandler("stop", cmd_stop))
+    app.add_handler(CommandHandler(["referal", "referral", "dost"], referral.cmd_referal))
     app.add_handler(MessageHandler(filters.Document.ALL, on_document))
     app.add_handler(MessageHandler(filters.UpdateType.MESSAGE & filters.TEXT & ~filters.COMMAND, on_text))
     app.add_handler(CallbackQueryHandler(on_button))
