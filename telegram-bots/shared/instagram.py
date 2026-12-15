@@ -111,8 +111,39 @@ def _login_with_saved(loader: instaloader.Instaloader, data: dict):
 
 def check_session(sessionid: str):
     """sessionid-ni yoxlayır: etibarlıdırsa Instagram istifadəçi adını, deyilsə None qaytarır."""
-    with _lock:
-        return _login_with_sessionid(_new_loader(), sessionid)
+    return check_session_detailed(sessionid)[0]
+
+
+def check_session_detailed(sessionid: str):
+    """
+    sessionid-ni yoxlayır. -> (istifadəçi adı, None) və ya (None, panel üçün səbəb).
+    instaloader test_login() şəbəkə xətalarını udur — səbəbi onun error_log-undan çıxarırıq.
+    """
+    raw = unquote(sessionid.strip().strip('"'))
+    if ":" not in raw or not raw.split(":", 1)[0].isdigit():
+        return None, ("Bu sessionid-ə oxşamır. Dəyər rəqəmlərlə başlamalıdır (məs: 1234567890%3AAbCd…) — "
+                      "sətrin adını yox, Value sütununu tam kopyala.")
+    loader = _new_loader()
+    try:
+        with _lock:
+            username = _login_with_sessionid(loader, sessionid)
+    except Exception as exc:  # noqa: BLE001
+        return None, login_error_message(exc)
+    if username:
+        return username, None
+    last_raw = (loader.context.error_log or [""])[-1]
+    last = last_raw.lower()
+    if "429" in last or "wait" in last or "too many" in last:
+        return None, ("Instagram bu serverdən çox sorğu gəldiyi üçün müvəqqəti məhdudlaşdırıb. "
+                      "10–30 dəqiqə gözlə, sonra yenidən cəhd et.")
+    if "302" in last or "redirect" in last or "login" in last or "401" in last or "403" in last:
+        return None, ("Instagram sessiyanı qəbul etmədi: ya brauzerdə çıxış (Log out) edilib, ya da Instagram "
+                      "serverin IP-sindən gələn girişə güvənmir. Brauzerdə yenidən daxil ol, yeni sessionid "
+                      "kopyala və çıxış etmədən yapışdır. Təkrarlansa — Instagram tətbiqində «Bu mən idim» təsdiqlə.")
+    if last:
+        return None, "Serverdən Instagram-a qoşulmaq alınmadı: " + last_raw[:200]
+    return None, ("Sessiya etibarsızdır (vaxtı bitib və ya çıxış edilib). "
+                  "Brauzerdə yenidən daxil ol və yeni sessionid kopyala.")
 
 
 def get_loader() -> instaloader.Instaloader:

@@ -1106,16 +1106,9 @@ def api_instagram_save():
     sessionid = (request.form.get("sessionid") or "").strip().strip('"')
     if not sessionid:
         return jsonify({"ok": False, "error": "sessionid boşdur."}), 400
-    try:
-        username = instagram.check_session(sessionid)
-    except Exception:  # noqa: BLE001
-        username = None
+    username, reason = instagram.check_session_detailed(sessionid)
     if not username:
-        return jsonify({
-            "ok": False,
-            "error": "Sessiya etibarsızdır və ya Instagram-a qoşulmaq alınmadı. "
-                     "sessionid-ni yenidən kopyala.",
-        }), 400
+        return jsonify({"ok": False, "error": reason}), 400
     set_config("instagram_session", "")  # şifrə ilə girişi əvəz edir
     set_config("instagram_sessionid", sessionid)
     set_config("instagram_username", username)
