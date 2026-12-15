@@ -36,7 +36,7 @@ from shared.db import (
     run_bot,
 )
 from shared.ffmpeg import ffmpeg_location
-from shared.ytdlp import DENO_INSTALL_HINT, apply_js_runtimes, explain, js_runtimes
+from shared.ytdlp import DENO_INSTALL_HINT, apply_js_runtimes, explain, js_runtimes, timing_hooks, timing_text
 from shared.utils import (
     MAX_FILE_SIZE,
     clean_error,
@@ -109,7 +109,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     )
 
 
-def download_video(url: str, out_dir: str, meta: dict = None, for_app: bool = False) -> str:
+def download_video(url: str, out_dir: str, meta: dict = None, for_app: bool = False, stats: dict = None) -> str:
     """
     Linkdən videonu yükləyir, fayl yolunu qaytarır. (sinxron)
     meta — verilsə, videonun adı (title) bura yazılır. for_app — tətbiq üçün (50 MB limiti yoxdur, 1080p).
@@ -134,6 +134,8 @@ def download_video(url: str, out_dir: str, meta: dict = None, for_app: bool = Fa
     })
     if ffmpeg:
         ydl_opts["ffmpeg_location"] = ffmpeg
+    if stats is not None:
+        ydl_opts.update(timing_hooks(stats))
 
     if platform == "tiktok":
         # Logosuz (watermark-siz) format seçimi
@@ -230,8 +232,8 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 
     with tempfile.TemporaryDirectory() as tmp_dir:
         try:
-            started = time.monotonic()
-            file_path = await run_blocking(download_video, url, tmp_dir)
+            stats = {}
+            file_path = await run_blocking(download_video, url, tmp_dir, None, False, stats)
             downloaded = time.monotonic()
 
             if not file_path or not os.path.exists(file_path):
@@ -255,8 +257,9 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                     supports_streaming=True,
                 )
             inline.cache_put("video_bot", url, *inline.sent_media(sent))
-            logger.info("Video: yükləmə %.1f san, Telegram-a göndərmə %.1f san, %s",
-                        downloaded - started, time.monotonic() - downloaded, human_size(size))
+            logger.info("Video: cəmi %.1f san = %s · Telegram-a göndərmə %.1f san, %s",
+                        downloaded - stats.get("start", downloaded), timing_text(stats),
+                        time.monotonic() - downloaded, human_size(size))
             await status.delete()
         except Exception as exc:  # noqa: BLE001
             if is_upload_timeout(exc):

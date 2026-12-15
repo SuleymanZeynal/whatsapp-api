@@ -7,6 +7,7 @@ formatlar görünmür və "Requested format is not available" xətası çıxır.
 yt-dlp özü yalnız Deno-nu axtarır; biz quraşdırılmış istənilən mühiti ona veririk.
 """
 
+import logging
 import os
 import shutil
 import time
@@ -27,6 +28,61 @@ def js_runtimes() -> dict:
     return found
 
 
+class _YtLogger:
+    """yt-dlp xəbərdarlıqlarını (məs: JS tapmacası həll olunmadı) server loquna yazır."""
+    _log = logging.getLogger("yt-dlp")
+
+    def debug(self, msg):
+        pass
+
+    def info(self, msg):
+        pass
+
+    def warning(self, msg):
+        self._log.warning(msg)
+
+    def error(self, msg):
+        self._log.error(msg)
+
+
+def timing_hooks(stats: dict) -> dict:
+    """
+    yt-dlp parametrləri: yükləmənin mərhələlərini ölçür (stats-a yazılır).
+    stats: start, dl_start, dl_end, bytes, pp_start, pp_end — time.monotonic() ilə.
+    """
+    stats.setdefault("start", time.monotonic())
+
+    def progress(d):
+        now = time.monotonic()
+        stats.setdefault("dl_start", now)
+        if d.get("status") == "finished":
+            stats["dl_end"] = now
+            stats["bytes"] = stats.get("bytes", 0) + (d.get("total_bytes") or d.get("downloaded_bytes") or 0)
+
+    def postprocess(d):
+        if d.get("status") == "started":
+            stats.setdefault("pp_start", time.monotonic())
+        elif d.get("status") == "finished":
+            stats["pp_end"] = time.monotonic()
+
+    return {"progress_hooks": [progress], "postprocessor_hooks": [postprocess]}
+
+
+def timing_text(stats: dict) -> str:
+    """'hazırlıq 3.1 san · yükləmə 30.2 san (4.1 MB, 139 KB/s) · mp3 4.0 san'"""
+    parts = []
+    start, dl_start, dl_end = stats.get("start"), stats.get("dl_start"), stats.get("dl_end")
+    if start and dl_start:
+        parts.append(f"hazırlıq (link + YouTube yoxlaması) {dl_start - start:.1f} san")
+    if dl_start and dl_end:
+        secs = max(dl_end - dl_start, 0.01)
+        size = stats.get("bytes", 0)
+        parts.append(f"yükləmə {secs:.1f} san ({size / 1048576:.1f} MB, {size / 1024 / secs:.0f} KB/s)")
+    if stats.get("pp_start") and stats.get("pp_end"):
+        parts.append(f"çevirmə {stats['pp_end'] - stats['pp_start']:.1f} san")
+    return " · ".join(parts) or "ölçülmədi"
+
+
 def apply_js_runtimes(opts: dict) -> dict:
     """
     yt-dlp-nin ortaq parametrləri: tapılan JavaScript mühitləri və (paneldə yüklənibsə) YouTube cookies.
@@ -37,6 +93,9 @@ def apply_js_runtimes(opts: dict) -> dict:
         opts["js_runtimes"] = runtimes
     # YouTube tez-tez videonu çoxlu kiçik hissə (HLS/DASH) kimi verir — 4 hissəni eyni anda yüklə
     opts.setdefault("concurrent_fragment_downloads", 4)
+    # Xəbərdarlıqları gizlətmə — server loquna yaz (yavaşlığın səbəbi çox vaxt orada görünür)
+    opts["no_warnings"] = False
+    opts.setdefault("logger", _YtLogger())
     cookies = cookies_file()
     if cookies and "cookiefile" not in opts:
         opts["cookiefile"] = cookies

@@ -44,7 +44,7 @@ from shared.db import (
     run_bot,
 )
 from shared.ffmpeg import ffmpeg_location
-from shared.ytdlp import DENO_INSTALL_HINT, apply_js_runtimes, explain, js_runtimes
+from shared.ytdlp import DENO_INSTALL_HINT, apply_js_runtimes, explain, js_runtimes, timing_hooks, timing_text
 from shared.utils import MAX_FILE_SIZE, extract_url, human_size, run_blocking
 
 logging.basicConfig(
@@ -121,9 +121,10 @@ def list_playlist_entries(url: str):
     return [(url, info.get("title") or "Audio")]
 
 
-def download_audio(video_url: str, out_dir: str):
+def download_audio(video_url: str, out_dir: str, stats: dict = None):
     """
     Səsi yükləyir. FFmpeg varsa mp3-ə çevirir, yoxdursa orijinal m4a faylını saxlayır.
+    stats — verilsə, mərhələlərin vaxtı bura yazılır (timing_text ilə oxunur).
     -> (fayl_yolu, başlıq, ifaçı)
     """
     out_tmpl = os.path.join(out_dir, f"{uuid.uuid4().hex}.%(ext)s")
@@ -135,6 +136,8 @@ def download_audio(video_url: str, out_dir: str):
         "no_warnings": True,
         "no_color": True,
     })
+    if stats is not None:
+        opts.update(timing_hooks(stats))
     if ffmpeg:
         opts["format"] = "bestaudio/best"
         opts["ffmpeg_location"] = ffmpeg
@@ -195,8 +198,8 @@ async def _send_one(update, context, video_url: str, idx: int, total: int) -> bo
 
     with tempfile.TemporaryDirectory() as tmp_dir:
         try:
-            started = time.monotonic()
-            path, title, performer = await run_blocking(download_audio, video_url, tmp_dir)
+            stats = {}
+            path, title, performer = await run_blocking(download_audio, video_url, tmp_dir, stats)
             downloaded = time.monotonic()
 
             if not os.path.exists(path):
@@ -221,8 +224,9 @@ async def _send_one(update, context, video_url: str, idx: int, total: int) -> bo
                     caption=f"🎵 {title}",
                 )
             inline.cache_put("music_bot", video_url, "audio", inline.file_id_of(sent, "audio"), title)
-            logger.info("Mahnı: yükləmə+mp3 %.1f san, Telegram-a göndərmə %.1f san, %s",
-                        downloaded - started, time.monotonic() - downloaded, human_size(size))
+            logger.info("Mahnı: cəmi %.1f san = %s · Telegram-a göndərmə %.1f san, %s",
+                        downloaded - stats.get("start", downloaded), timing_text(stats),
+                        time.monotonic() - downloaded, human_size(size))
             await status.delete()
             return True
         except Exception as exc:  # noqa: BLE001
