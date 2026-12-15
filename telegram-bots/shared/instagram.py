@@ -78,6 +78,17 @@ def _new_loader() -> instaloader.Instaloader:
     )
 
 
+def _set_user_id(loader: instaloader.Instaloader, user_id) -> None:
+    """
+    Köhnə instaloader (<4.16) user_id-ni ayrıca saxlayır — onu təyin edirik. 4.16+ isə onu
+    ds_user_id cookie-sindən özü götürür və fərqli dəyər yazmağa icazə vermir (AttributeError).
+    """
+    try:
+        loader.context.user_id = int(user_id)
+    except AttributeError:
+        pass
+
+
 def _login_with_sessionid(loader: instaloader.Instaloader, sessionid: str):
     """sessionid cookie-si ilə daxil olur. Uğurlu olsa Instagram istifadəçi adını qaytarır."""
     raw = unquote(sessionid.strip().strip('"'))
@@ -89,7 +100,7 @@ def _login_with_sessionid(loader: instaloader.Instaloader, sessionid: str):
         "csrftoken": secrets.token_hex(16),
     })
     if user_id.isdigit():
-        loader.context.user_id = int(user_id)
+        _set_user_id(loader, user_id)
     username = loader.test_login()
     if username:
         loader.context.username = username
@@ -102,7 +113,7 @@ def _login_with_saved(loader: instaloader.Instaloader, data: dict):
     data.setdefault("csrftoken", secrets.token_hex(16))
     loader.load_session(get_config("instagram_username") or "", data)
     if str(data.get("ds_user_id", "")).isdigit():
-        loader.context.user_id = int(data["ds_user_id"])
+        _set_user_id(loader, data["ds_user_id"])
     username = loader.test_login()
     if username:
         loader.context.username = username
