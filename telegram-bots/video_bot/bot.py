@@ -11,6 +11,7 @@ YouTube, TikTok (logosuz), Instagram, Twitter/X və 1000+ saytdan video yükləy
 import logging
 import os
 import tempfile
+import time
 import uuid
 
 import yt_dlp
@@ -229,7 +230,9 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 
     with tempfile.TemporaryDirectory() as tmp_dir:
         try:
+            started = time.monotonic()
             file_path = await run_blocking(download_video, url, tmp_dir)
+            downloaded = time.monotonic()
 
             if not file_path or not os.path.exists(file_path):
                 referral.refund("video_bot", uid)
@@ -252,6 +255,8 @@ async def handle_link(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                     supports_streaming=True,
                 )
             inline.cache_put("video_bot", url, *inline.sent_media(sent))
+            logger.info("Video: yükləmə %.1f san, Telegram-a göndərmə %.1f san, %s",
+                        downloaded - started, time.monotonic() - downloaded, human_size(size))
             await status.delete()
         except Exception as exc:  # noqa: BLE001
             if is_upload_timeout(exc):

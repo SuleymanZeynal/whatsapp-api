@@ -35,6 +35,8 @@ def apply_js_runtimes(opts: dict) -> dict:
     runtimes = js_runtimes()
     if runtimes:
         opts["js_runtimes"] = runtimes
+    # YouTube tez-tez videonu çoxlu kiçik hissə (HLS/DASH) kimi verir — 4 hissəni eyni anda yüklə
+    opts.setdefault("concurrent_fragment_downloads", 4)
     cookies = cookies_file()
     if cookies and "cookiefile" not in opts:
         opts["cookiefile"] = cookies

@@ -135,7 +135,8 @@ def _do_music(job, url):
         raise ValueError("Heç bir mahnı tapılmadı.")
     failed = 0
     for i, (video_url, title) in enumerate(entries, 1):
-        job["message"] = f"Yüklənir: {i}/{len(entries)} — {title}" if len(entries) > 1 else f"Yüklənir: {title}"
+        name = title or "mahnı"
+        job["message"] = f"Yüklənir: {i}/{len(entries)} — {name}" if len(entries) > 1 else f"Yüklənir: {name}"
         try:
             path, title, performer = download_audio(video_url, job["dir"])
             _add_result(job, path, _safe_name(title, os.path.splitext(path)[1]), "audio")

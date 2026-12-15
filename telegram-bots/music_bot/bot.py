@@ -19,7 +19,9 @@ import logging
 import os
 import re
 import tempfile
+import time
 import uuid
+from urllib.parse import parse_qs, urlparse
 
 import yt_dlp
 from telegram import BotCommand, Update
@@ -73,12 +75,32 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     )
 
 
+_YT_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"}
+
+
+def _single_youtube_video(url: str) -> bool:
+    """Pleylist olmayan tək YouTube videosu? Onda linki əvvəlcədən yoxlamağa ehtiyac yoxdur."""
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        return False
+    host = (parsed.hostname or "").lower()
+    if host not in _YT_HOSTS or "list" in parse_qs(parsed.query):
+        return False
+    if host == "youtu.be":
+        return len(parsed.path.strip("/")) > 0
+    return (parsed.path == "/watch" and "v" in parse_qs(parsed.query)) or parsed.path.startswith("/shorts/")
+
+
 def list_playlist_entries(url: str):
     """
     Linki yoxlayır. Pleylistdirsə mahnıların siyahısını,
     tək videodursa tək elementli siyahı qaytarır.
-    Hər element: (video_url, başlıq)
+    Hər element: (video_url, başlıq) — tək YouTube videosunda başlıq None (yükləmədə bilinir).
     """
+    if _single_youtube_video(url):
+        # Əvvəllər tək video İKİ dəfə açılırdı (yoxlama + yükləmə) — bu, hər mahnıya bir neçə saniyə əlavə edirdi
+        return [(url, None)]
     opts = apply_js_runtimes({"quiet": True, "no_warnings": True, "extract_flat": True})
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(url, download=False)
@@ -173,7 +195,9 @@ async def _send_one(update, context, video_url: str, idx: int, total: int) -> bo
 
     with tempfile.TemporaryDirectory() as tmp_dir:
         try:
+            started = time.monotonic()
             path, title, performer = await run_blocking(download_audio, video_url, tmp_dir)
+            downloaded = time.monotonic()
 
             if not os.path.exists(path):
                 referral.refund("music_bot", uid)
@@ -197,6 +221,8 @@ async def _send_one(update, context, video_url: str, idx: int, total: int) -> bo
                     caption=f"🎵 {title}",
                 )
             inline.cache_put("music_bot", video_url, "audio", inline.file_id_of(sent, "audio"), title)
+            logger.info("Mahnı: yükləmə+mp3 %.1f san, Telegram-a göndərmə %.1f san, %s",
+                        downloaded - started, time.monotonic() - downloaded, human_size(size))
             await status.delete()
             return True
         except Exception as exc:  # noqa: BLE001
