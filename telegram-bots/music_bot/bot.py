@@ -148,6 +148,8 @@ def download_audio(video_url: str, out_dir: str, stats: dict = None):
                 "preferredquality": "192",
             }
         ]
+        # LAME-in sürətli rejimi: 192 kbps-də fərq eşidilmir, çevirmə ~1.7 dəfə tez (zəif VPS-də hiss olunur)
+        opts["postprocessor_args"] = {"extractaudio": ["-compression_level", "7"]}
     else:
         # Çevirmə mümkün deyil — Telegram-ın birbaşa oxuduğu m4a-nı seç
         opts["format"] = "bestaudio[ext=m4a]/bestaudio"
