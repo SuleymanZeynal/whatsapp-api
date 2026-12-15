@@ -483,6 +483,9 @@ botları **Başlat**. Paneldən başladılan botları panel yadda saxlayır və 
   (gizli pəncərədə **ikinci** Google hesabı ilə daxil ol, «Get cookies.txt LOCALLY» ilə ixrac et, pəncərəni bağla).
   Video, Music bot və `/app` onu avtomatik istifadə edir; fayl `secrets/` qovluğunda (git-ə düşmür, icazə 600).
   Xəta yenə çıxsa — cookies-in vaxtı bitib, yenisini yüklə.
+  Panel cookies-i **hər 6 saatdan bir avtomatik təzələyir** (bot boş qalanda da): YouTube-u cookies ilə açır,
+  YouTube-un göndərdiyi yeni cookie-lər fayla yazılır. Sessiya bağlansa, Panel → Xətalar-da xəbərdarlıq çıxır;
+  **İndi yoxla** düyməsi ilə dərhal yoxlamaq olar. Müddəti dəyişmək: `YOUTUBE_COOKIES_REFRESH_HOURS=4`.
 - Port: `PANEL_PORT=9000 bash deploy/install-ubuntu.sh`
 - Bulud serverində (Oracle, Contabo...) provayderin panelində də 8080 portunu açmaq lazım ola bilər
 - ⚠️ Panel adi `http://` ilə işləyir — şifrə şəbəkədə açıq gedir. İnternetə açıq serverdə güclü şifrə

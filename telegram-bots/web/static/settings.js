@@ -323,6 +323,19 @@ function renderYtCookies(d) {
       : `${d.youtube} cookie${exp ? ` · ${exp.toLocaleDateString("az")} qədər` : ""}`;
   }
   $("#yt-delete").hidden = !d.present;
+  $("#yt-refresh").hidden = !d.present;
+  const info = $("#yt-refresh-info"), r = d.refresh || {};
+  info.hidden = !d.present;
+  if (d.present) {
+    const when = r.t ? new Date(r.t * 1000).toLocaleString("az") : null;
+    let state = "hələ yoxlanmayıb";
+    if (r.t && !r.ok) state = `⚠️ YouTube-a qoşulmaq alınmadı: ${r.error || ""}`;
+    else if (r.logged_in === true) state = "✅ hesab daxil olub, cookies təzələndi";
+    else if (r.logged_in === false) state = "❌ sessiya bağlanıb — yeni cookies yüklə";
+    info.textContent = `Avtomatik təzələnmə: hər ${d.refresh_hours} saatdan bir. Son yoxlama: `
+      + (when ? `${when} — ${state}` : state);
+    if (r.logged_in === false) { el.className = "status missing"; el.textContent = "Sessiya bağlanıb — yenisini yüklə"; }
+  }
 }
 
 async function loadYtCookies() {
@@ -336,8 +349,23 @@ $("#yt-form").addEventListener("submit", async e => {
     const d = await api("/api/youtube-cookies", { method: "POST", body: new FormData(e.target) });
     renderYtCookies(d);
     e.target.reset();
-    toast("YouTube cookies saxlandı — botlar növbəti yükləmədən istifadə edəcək");
+    const r = d.refresh || {};
+    if (r.logged_in === false) toast("Cookies saxlandı, amma YouTube hesabı daxil olmuş görünmür — yenidən ixrac et", "error");
+    else toast("YouTube cookies saxlandı — botlar növbəti yükləmədən istifadə edəcək");
   } catch (err) { toast(err.message, "error"); }
+});
+
+$("#yt-refresh").addEventListener("click", async () => {
+  const btn = $("#yt-refresh");
+  btn.disabled = true;
+  try {
+    const d = await post("/api/youtube-cookies/refresh", {});
+    renderYtCookies(d);
+    const r = d.refresh || {};
+    toast(r.logged_in ? "Cookies işləyir və təzələndi" : (r.error || "Sessiya bağlanıb — yeni cookies yüklə"),
+          r.logged_in ? "success" : "error");
+  } catch (err) { toast(err.message, "error"); }
+  finally { btn.disabled = false; }
 });
 
 $("#yt-delete").addEventListener("click", async () => {

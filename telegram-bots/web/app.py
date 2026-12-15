@@ -1382,6 +1382,16 @@ def api_youtube_cookies():
         if error:
             return jsonify({"ok": False, "error": error}), 400
         ytdlp.save_cookies(text)
+        ytdlp.refresh_cookies()  # dərhal yoxla: hesab həqiqətən daxil olub?
+    return jsonify({"ok": True, **ytdlp.cookies_status()})
+
+
+@app.route("/api/youtube-cookies/refresh", methods=["POST"])
+@login_required
+def api_youtube_cookies_refresh():
+    from shared import ytdlp
+
+    ytdlp.refresh_cookies()
     return jsonify({"ok": True, **ytdlp.cookies_status()})
 
 
@@ -1806,6 +1816,8 @@ def main() -> None:
         print("✅ Panel şifrəsi silindi. Növbəti açılışda yeni şifrə təyin edə bilərsən.")
         return
     print(f"📊 Web panel: http://localhost:{PORT}")
+    from shared import ytdlp
+    ytdlp.start_cookie_keepalive()
     started = autostart_bots()
     if started:
         print("🤖 Əvvəl işləyən botlar başladıldı: " + ", ".join(started))

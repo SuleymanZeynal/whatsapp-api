@@ -7,9 +7,11 @@ formatlar görünmür və "Requested format is not available" xətası çıxır.
 yt-dlp özü yalnız Deno-nu axtarır; biz quraşdırılmış istənilən mühiti ona veririk.
 """
 
+import json
 import logging
 import os
 import shutil
+import threading
 import time
 
 # yt-dlp-dəki ad -> icra faylının adı
@@ -142,6 +144,80 @@ def explain(bot_name: str, error_text: str, lang: str = "en"):
     return "YouTube is currently not allowing downloads from this server (bot check). Please try again a bit later."
 
 
+# ---------------------------------------------------------------------------
+# Cookies-i təzə saxlamaq: bot boş qalanda da vaxtaşırı YouTube-u cookies ilə açırıq.
+# YouTube cavabda yeni cookie-lər göndərir, yt-dlp çıxanda onları fayla yazır (cookiefile).
+# Sessiya bağlanıbsa YouTube LOGIN_INFO-nu silir — yt-dlp də elə bunu yoxlayır; adminə xəbər veririk.
+# ---------------------------------------------------------------------------
+KEEPALIVE_URL = "https://www.youtube.com/"
+KEEPALIVE_HOURS = float(os.environ.get("YOUTUBE_COOKIES_REFRESH_HOURS") or 6)
+_REFRESH_KEY = "youtube_cookies_refresh"
+_refresh_lock = threading.Lock()
+
+
+def _logged_in(jar) -> bool:
+    names = {c.name for c in jar if c.domain.endswith("youtube.com")}
+    return "LOGIN_INFO" in names and bool(names & {"SAPISID", "__Secure-1PAPISID", "__Secure-3PAPISID"})
+
+
+def refresh_cookies(url: str = None) -> dict:
+    """
+    YouTube-u cookies ilə bir dəfə açır, yenilənmiş cookie-ləri fayla yazır.
+    -> {"t", "ok", "logged_in", "error"} — həm də panel üçün config-də saxlanılır.
+    """
+    import yt_dlp
+    from yt_dlp.networking import Request
+    from shared.db import get_config, log_error, set_config
+    from shared.utils import clean_error
+
+    path = cookies_file()
+    if not path:
+        return {"t": time.time(), "ok": False, "logged_in": None, "error": "Cookies yüklənməyib."}
+    with _refresh_lock:
+        result = {"t": time.time(), "ok": True, "logged_in": None, "error": None}
+        try:
+            with yt_dlp.YoutubeDL({"cookiefile": path, "quiet": True, "logger": _YtLogger()}) as ydl:
+                with ydl.urlopen(Request(url or KEEPALIVE_URL)) as resp:
+                    resp.read(3_000_000)
+                result["logged_in"] = _logged_in(ydl.cookiejar)
+            # ↑ with-dən çıxanda yt-dlp yeni cookie-ləri fayla yazır
+        except Exception as exc:  # noqa: BLE001
+            result.update(ok=False, error=clean_error(exc)[:300])
+        try:
+            before = json.loads(get_config(_REFRESH_KEY) or "{}").get("logged_in")
+        except ValueError:
+            before = None
+        set_config(_REFRESH_KEY, json.dumps(result))
+        if result["logged_in"] is False and before is not False:
+            log_error("youtube", "YouTube cookies-in sessiyası bağlanıb (hesabdan çıxış edilib və ya Google "
+                      "sessiyanı yenilədi). Yeni cookies yüklə: Panel → Tənzimləmələr → YouTube cookies.",
+                      level="warning", context="YouTube cookies yoxlaması")
+        return result
+
+
+def refresh_info() -> dict:
+    from shared.db import get_config
+    try:
+        return json.loads(get_config(_REFRESH_KEY) or "{}")
+    except ValueError:
+        return {}
+
+
+def start_cookie_keepalive() -> None:
+    """Fon axını: hər KEEPALIVE_HOURS saatdan bir cookies-i təzələyir (yalnız fayl varsa)."""
+    def loop():
+        time.sleep(90)  # panel və botlar açılsın
+        while True:
+            if cookies_file():
+                try:
+                    refresh_cookies()
+                except Exception:  # noqa: BLE001 — fon axını heç vaxt dayanmasın
+                    logging.getLogger("yt-dlp").exception("Cookies təzələnmədi")
+            time.sleep(max(KEEPALIVE_HOURS, 0.5) * 3600)
+
+    threading.Thread(target=loop, name="yt-cookies-keepalive", daemon=True).start()
+
+
 def cookies_status() -> dict:
     """Panel üçün: fayl var? neçə YouTube cookie, giriş cookie-lərinin vaxtı nə vaxt bitir."""
     path = cookies_file()
@@ -159,7 +235,7 @@ def cookies_status() -> dict:
                     if int(parts[4]) > 0:
                         expiry.append(int(parts[4]))
     return {"present": True, "youtube": youtube, "expires": min(expiry) if expiry else None,
-            "updated": os.path.getmtime(path)}
+            "updated": os.path.getmtime(path), "refresh": refresh_info(), "refresh_hours": KEEPALIVE_HOURS}
 
 
 def validate_cookies(text: str):

@@ -69,8 +69,10 @@
   <form id="yt-form" class="token-row" autocomplete="off">
     <input type="file" name="file" id="yt-file" accept=".txt,text/plain">
     <button class="btn secondary" type="submit">Yüklə</button>
+    <button class="btn ghost" type="button" id="yt-refresh" hidden>İndi yoxla</button>
     <button class="btn ghost danger" type="button" id="yt-delete" hidden>Sil</button>
   </form>
+  <p class="muted small" id="yt-refresh-info" hidden></p>
   <p class="muted small">Fayl serverdə yalnız panelin istifadəçisi oxuya bilən qovluqda saxlanılır (<code>secrets/</code>, git-ə düşmür).
     Xəta yenə çıxsa — cookies-in vaxtı bitib, yenisini yüklə.</p>
 </section>
