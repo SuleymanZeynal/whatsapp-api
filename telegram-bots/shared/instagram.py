@@ -352,28 +352,32 @@ def _cached(cache: dict, key, ttl: int):
     return None
 
 
+def _profile_from_page(loader, username: str) -> instaloader.Profile:
+    """
+    instaloader-in öz üsulu (4.16+): profil səhifəsindən. Instagram web_profile_info-nu artıq
+    rədd etdiyi üçün instaloader profili belə tapır — "tapılmadı" cavabına yalnız bu üsulda güvənirik.
+    """
+    return instaloader.Profile.from_username(loader.context, username)
+
+
 def _profile_from_api(loader, username: str) -> instaloader.Profile:
     """
-    Profili Instagram-ın JSON API-si ilə tapır (web_profile_info).
-    Hesab qoşulubsa həmin sessiya ilə gedir — instaloader-in from_username-i isə profil
-    səhifəsini həmişə anonim açır və Instagram onu tez-tez login-ə yönləndirir (302).
+    Köhnə üsul: Instagram-ın JSON API-si (web_profile_info). Instagram onu indi çox vaxt rədd edir və
+    MÖVCUD hesablar üçün də 404 qaytarır — ona görə 404 burada "hesab yoxdur" sayılmır, sadəcə alınmadı.
     """
-    try:
-        data = loader.context.get_json("api/v1/users/web_profile_info/", params={"username": username})
-    except instaloader.QueryReturnedNotFoundException as exc:
-        raise ValueError(f"Instagram account @{username} was not found.") from exc
+    data = loader.context.get_json("api/v1/users/web_profile_info/", params={"username": username})
     user = (data.get("data") or {}).get("user")
     if not user:
-        raise ValueError(f"Instagram account @{username} was not found.")
+        raise RuntimeError("web_profile_info boş cavab qaytardı")
     return instaloader.Profile(loader.context, user)
 
 
 def _profile_from_mobile_api(loader, username: str) -> instaloader.Profile:
-    """Daxil olmuş hesab üçün: i.instagram.com mobil API-si (www-dən ayrı limitləri var)."""
+    """Köhnə üsul, daxil olmuş hesab üçün: i.instagram.com mobil API-si (eyni şəkildə 404 verə bilir)."""
     data = loader.context.get_iphone_json("api/v1/users/web_profile_info/", {"username": username})
     user = (data.get("data") or {}).get("user")
     if not user:
-        raise ValueError(f"Instagram account @{username} was not found.")
+        raise RuntimeError("mobil web_profile_info boş cavab qaytardı")
     return instaloader.Profile(loader.context, user)
 
 
@@ -386,24 +390,27 @@ def _profile(loader, username: str) -> instaloader.Profile:
         return instaloader.Profile(loader.context, dict(node))
     _check_cooldown(logged_in)
 
-    lookups = [("veb API", _profile_from_api),
-               ("anonim profil səhifəsi", lambda ld, u: instaloader.Profile.from_username(ld.context, u))]
+    lookups = [("profil səhifəsi", _profile_from_page), ("veb API", _profile_from_api)]
     if logged_in and loader.context.iphone_support:
-        lookups.insert(0, ("mobil API", _profile_from_mobile_api))
+        lookups.append(("mobil API", _profile_from_mobile_api))
 
-    errors, not_found, tried = [], [], []
+    errors, not_found, tried, login_error = [], False, [], None
     for name, lookup in lookups:
         try:
             profile = lookup(loader, username)
-        except (ValueError, instaloader.ProfileNotExistsException) as exc:
-            # 404 həmişə "hesab yoxdur" demək deyil: Instagram serverdən (xüsusən anonim) gələn sorğuya
-            # mövcud hesab üçün də 404 qaytara bilir. Növbəti üsulu da yoxla, nəticəni sonda ver.
-            not_found.append(name)
-            tried.append(f"{name}: tapılmadı ({clean_error(exc.__cause__ or exc)[:120]})")
+        except instaloader.ProfileNotExistsException as exc:
+            not_found = True  # profil səhifəsi: Instagram profili göstərmədi
+            tried.append(f"{name}: tapılmadı ({clean_error(exc)[:120]})")
             continue
         except instaloader.LoginRequiredException as exc:
-            forget_session()
-            raise LoginExpired() from exc
+            # Profil səhifəsi instaloader-də həmişə ANONİM açılır — oradakı "login" bizim sessiyanın
+            # bitdiyi demək deyil, sadəcə serverə anonim baxış bağlıdır.
+            if name == "profil səhifəsi":
+                errors.append(exc)
+            else:
+                login_error = login_error or exc
+            tried.append(f"{name}: giriş tələb olunur ({clean_error(exc)[:120]})")
+            continue
         except Exception as exc:  # noqa: BLE001 — növbəti üsulu yoxla
             errors.append(exc)
             tried.append(f"{name}: {clean_error(exc)[:160]}")
@@ -415,22 +422,20 @@ def _profile(loader, username: str) -> instaloader.Profile:
 
     # Panel (Xətalar) üçün: hansı üsul nə cavab verdi və hesab qoşulu idimi
     summary = RuntimeError(
-        f"Instagram profil axtarışı @{username} — hesab {'QOŞULUDUR' if logged_in else 'QOŞULU DEYİL (anonim)'}. "
-        + " · ".join(tried))
-    # Qəti "tapılmadı": bütün üsullar belə dedi, və ya giriş edilmiş sessiya ilə mobil API dedi
-    # (anonim səhifənin login-ə yönləndirilməsi serverdə adi haldır, nəticəyə təsir etməməlidir).
-    if not_found and (not errors or "mobil API" in not_found):
+        f"Instagram profil axtarışı @{username} (instaloader {instaloader.__version__}) — hesab "
+        f"{'QOŞULUDUR' if logged_in else 'QOŞULU DEYİL (anonim)'}. " + " · ".join(tried))
+    if not_found:
         raise ValueError(f"Instagram account @{username} was not found. Check the username — the account may "
                          "have been renamed, deleted or deactivated.") from summary
-    if not_found:  # biri "tapılmadı" dedi, digərləri bloklandı — dəqiq bilmirik
-        raise ValueError(f"Instagram account @{username} was not found. Check the username — if the account "
-                         "exists, Instagram is limiting requests right now, try again later.") from summary
+    if login_error is not None and logged_in:
+        forget_session()
+        raise LoginExpired() from summary
     if any(_is_rate_limited(e) for e in errors):
         _start_cooldown()
-        raise InstagramBlocked(logged_in, "limit", COOLDOWN_MINUTES) from errors[-1]
-    if any(_is_redirect_or_limit(e) for e in errors):
-        raise InstagramBlocked(logged_in) from errors[-1]
-    raise errors[-1]
+        raise InstagramBlocked(logged_in, "limit", COOLDOWN_MINUTES) from summary
+    if any(isinstance(e, instaloader.LoginRequiredException) or _is_redirect_or_limit(e) for e in errors):
+        raise InstagramBlocked(logged_in) from summary
+    raise RuntimeError("Instagram profile lookup failed.") from summary
 
 
 def profile_picture(username: str) -> dict:
