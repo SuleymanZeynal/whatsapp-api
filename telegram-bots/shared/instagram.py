@@ -386,35 +386,42 @@ def _profile(loader, username: str) -> instaloader.Profile:
         return instaloader.Profile(loader.context, dict(node))
     _check_cooldown(logged_in)
 
-    lookups = [_profile_from_api, lambda ld, u: instaloader.Profile.from_username(ld.context, u)]
+    lookups = [("veb API", _profile_from_api),
+               ("anonim profil səhifəsi", lambda ld, u: instaloader.Profile.from_username(ld.context, u))]
     if logged_in and loader.context.iphone_support:
-        lookups.insert(0, _profile_from_mobile_api)
+        lookups.insert(0, ("mobil API", _profile_from_mobile_api))
 
-    errors, not_found = [], []
-    for lookup in lookups:
+    errors, not_found, tried = [], [], []
+    for name, lookup in lookups:
         try:
             profile = lookup(loader, username)
         except (ValueError, instaloader.ProfileNotExistsException) as exc:
             # 404 həmişə "hesab yoxdur" demək deyil: Instagram serverdən (xüsusən anonim) gələn sorğuya
             # mövcud hesab üçün də 404 qaytara bilir. Növbəti üsulu da yoxla, nəticəni sonda ver.
             not_found.append(exc)
+            tried.append(f"{name}: tapılmadı ({clean_error(exc.__cause__ or exc)[:120]})")
             continue
         except instaloader.LoginRequiredException as exc:
             forget_session()
             raise LoginExpired() from exc
         except Exception as exc:  # noqa: BLE001 — növbəti üsulu yoxla
             errors.append(exc)
+            tried.append(f"{name}: {clean_error(exc)[:160]}")
             continue
         node = getattr(profile, "_node", None)
         if node:
             _profile_cache[username] = (dict(node), time.time())
         return profile
 
+    # Panel (Xətalar) üçün: hansı üsul nə cavab verdi və hesab qoşulu idimi
+    summary = RuntimeError(
+        f"Instagram profil axtarışı @{username} — hesab {'QOŞULUDUR' if logged_in else 'QOŞULU DEYİL (anonim)'}. "
+        + " · ".join(tried))
     if not_found and not errors:  # bütün üsullar "tapılmadı" dedi
-        raise ValueError(f"Instagram account @{username} was not found.") from not_found[-1]
+        raise ValueError(f"Instagram account @{username} was not found.") from summary
     if not_found:  # biri "tapılmadı" dedi, digərləri bloklandı — dəqiq bilmirik
         raise ValueError(f"Instagram account @{username} was not found. Check the username — if the account "
-                         "exists, Instagram is limiting requests right now, try again later.") from not_found[-1]
+                         "exists, Instagram is limiting requests right now, try again later.") from summary
     if any(_is_rate_limited(e) for e in errors):
         _start_cooldown()
         raise InstagramBlocked(logged_in, "limit", COOLDOWN_MINUTES) from errors[-1]
