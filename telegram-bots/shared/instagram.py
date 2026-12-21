@@ -398,7 +398,7 @@ def _profile(loader, username: str) -> instaloader.Profile:
         except (ValueError, instaloader.ProfileNotExistsException) as exc:
             # 404 həmişə "hesab yoxdur" demək deyil: Instagram serverdən (xüsusən anonim) gələn sorğuya
             # mövcud hesab üçün də 404 qaytara bilir. Növbəti üsulu da yoxla, nəticəni sonda ver.
-            not_found.append(exc)
+            not_found.append(name)
             tried.append(f"{name}: tapılmadı ({clean_error(exc.__cause__ or exc)[:120]})")
             continue
         except instaloader.LoginRequiredException as exc:
@@ -417,8 +417,11 @@ def _profile(loader, username: str) -> instaloader.Profile:
     summary = RuntimeError(
         f"Instagram profil axtarışı @{username} — hesab {'QOŞULUDUR' if logged_in else 'QOŞULU DEYİL (anonim)'}. "
         + " · ".join(tried))
-    if not_found and not errors:  # bütün üsullar "tapılmadı" dedi
-        raise ValueError(f"Instagram account @{username} was not found.") from summary
+    # Qəti "tapılmadı": bütün üsullar belə dedi, və ya giriş edilmiş sessiya ilə mobil API dedi
+    # (anonim səhifənin login-ə yönləndirilməsi serverdə adi haldır, nəticəyə təsir etməməlidir).
+    if not_found and (not errors or "mobil API" in not_found):
+        raise ValueError(f"Instagram account @{username} was not found. Check the username — the account may "
+                         "have been renamed, deleted or deactivated.") from summary
     if not_found:  # biri "tapılmadı" dedi, digərləri bloklandı — dəqiq bilmirik
         raise ValueError(f"Instagram account @{username} was not found. Check the username — if the account "
                          "exists, Instagram is limiting requests right now, try again later.") from summary
