@@ -390,12 +390,15 @@ def _profile(loader, username: str) -> instaloader.Profile:
     if logged_in and loader.context.iphone_support:
         lookups.insert(0, _profile_from_mobile_api)
 
-    errors = []
+    errors, not_found = [], []
     for lookup in lookups:
         try:
             profile = lookup(loader, username)
         except (ValueError, instaloader.ProfileNotExistsException) as exc:
-            raise ValueError(f"Instagram account @{username} was not found.") from exc
+            # 404 həmişə "hesab yoxdur" demək deyil: Instagram serverdən (xüsusən anonim) gələn sorğuya
+            # mövcud hesab üçün də 404 qaytara bilir. Növbəti üsulu da yoxla, nəticəni sonda ver.
+            not_found.append(exc)
+            continue
         except instaloader.LoginRequiredException as exc:
             forget_session()
             raise LoginExpired() from exc
@@ -407,6 +410,11 @@ def _profile(loader, username: str) -> instaloader.Profile:
             _profile_cache[username] = (dict(node), time.time())
         return profile
 
+    if not_found and not errors:  # bütün üsullar "tapılmadı" dedi
+        raise ValueError(f"Instagram account @{username} was not found.") from not_found[-1]
+    if not_found:  # biri "tapılmadı" dedi, digərləri bloklandı — dəqiq bilmirik
+        raise ValueError(f"Instagram account @{username} was not found. Check the username — if the account "
+                         "exists, Instagram is limiting requests right now, try again later.") from not_found[-1]
     if any(_is_rate_limited(e) for e in errors):
         _start_cooldown()
         raise InstagramBlocked(logged_in, "limit", COOLDOWN_MINUTES) from errors[-1]
